@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Calendar's Prev/Next buttons show their `Left`/`Right` shortcuts.
+- Keep tests deterministic in live compositor sessions: pin the Calendar month,
+  clear compositor discovery variables in the shared test harness, and make the
+  Screen Time daemon smoke test use its Hyprland fixture even when run inside
+  Sway.
+- Finish the Sway documentation and metadata pass: update the Screen Time user
+  guide, describe Keybinds as Hyprland and Sway aware, list `swaymsg`/`jq` as
+  optional runtime tools, and gate the Home Manager Screen Time unit on
+  `WAYLAND_DISPLAY`.
 - Fix the UI-10 acceptance pass: Screen Time Auto accepts desktop matugen
   palettes without an optional secondary palette instead of falling back to
   amber/Gruvbox; peak activity is shown once with a readable zero state.
