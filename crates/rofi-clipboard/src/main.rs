@@ -680,7 +680,8 @@ fn copy(wl_copy: &Path, contents: &[u8]) -> Result<()> {
     let mut child = Command::new(wl_copy)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
-        .stderr(Stdio::piped())
+        // The forked Wayland selection owner can outlive this call.
+        .stderr(Stdio::null())
         .spawn()
         .with_context(|| format!("cannot run {}", wl_copy.display()))?;
 
@@ -689,10 +690,9 @@ fn copy(wl_copy: &Path, contents: &[u8]) -> Result<()> {
     }
     drop(child.stdin.take());
 
-    let output = child.wait_with_output()?;
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        bail!("wl-copy failed: {}", stderr.trim());
+    let status = child.wait()?;
+    if !status.success() {
+        bail!("wl-copy failed: {status}");
     }
     Ok(())
 }

@@ -81,6 +81,7 @@ pub struct SnapshotReport {
 
 #[derive(Debug, Default, Serialize)]
 pub struct RuntimeReport {
+    pub compositor: Option<&'static str>,
     pub hyprland_available: bool,
     pub hyprland_signature: Option<String>,
     pub active_app: Option<String>,
@@ -129,11 +130,11 @@ struct CaptureSample {
 }
 
 fn capture_decision(
-    hyprland_available: bool,
+    compositor_available: bool,
     idle: Option<bool>,
     sample: &CaptureSample,
 ) -> CaptureStatus {
-    if !hyprland_available || idle != Some(false) || !sample.snapshot_ready {
+    if !compositor_available || idle != Some(false) || !sample.snapshot_ready {
         return CaptureStatus::Unknown;
     }
     match (sample.active_app.as_deref(), sample.tracked_app.as_deref()) {
@@ -147,16 +148,16 @@ fn capture_decision(
 /// the same decision over two injected samples; the caller owns the delay and
 /// re-read.
 fn confirm_capture(
-    hyprland_available: bool,
+    compositor_available: bool,
     idle: Option<bool>,
     first: &CaptureSample,
     second: &CaptureSample,
 ) -> CaptureStatus {
-    let first_status = capture_decision(hyprland_available, idle, first);
+    let first_status = capture_decision(compositor_available, idle, first);
     if first_status != CaptureStatus::Mismatch {
         return first_status;
     }
-    capture_decision(hyprland_available, idle, second)
+    capture_decision(compositor_available, idle, second)
 }
 
 pub fn run(options: &Options) -> Result<()> {
@@ -399,22 +400,21 @@ fn runtime_report(
         report.runtime_writable = Some(false);
     }
 
-    let hyprland = capture::discover();
-    let mut active_app = None;
-    match &hyprland {
-        Some(hypr) => {
+    let source = capture::source();
+    if let Some(source) = &source {
+        let name = source.name();
+        report.compositor = Some(name);
+        if let capture::Source::Hyprland(paths) = source {
             report.hyprland_available = true;
-            report.hyprland_signature = Some(hypr.signature.clone());
-            match capture::query_active_window(&hypr.command_socket) {
-                Ok(Some(app)) => {
-                    active_app = Some(app.clone());
-                    report.active_app = Some(app);
-                }
-                Ok(None) => warnings.push("Hyprland reports no active app window".to_owned()),
-                Err(error) => warnings.push(format!("active-window query failed: {error:#}")),
-            }
+            report.hyprland_signature = Some(paths.signature.clone());
         }
-        None => warnings.push("Hyprland event socket not found; tracking is inactive".to_owned()),
+        match source.active_window() {
+            Ok(Some(app)) => report.active_app = Some(app),
+            Ok(None) => warnings.push(format!("{name} reports no active app window")),
+            Err(error) => warnings.push(format!("{name} active-window query failed: {error:#}")),
+        }
+    } else {
+        warnings.push("compositor IPC socket not found; tracking is inactive".to_owned());
     }
 
     let idle_probe = idle::probe();
@@ -442,9 +442,9 @@ fn runtime_report(
     }
     report.capture = Some(capture_report(
         paths,
-        hyprland.as_ref(),
+        source.as_ref(),
         idle_probe.idle,
-        active_app,
+        report.active_app.clone(),
         warnings,
     ));
 
@@ -462,24 +462,20 @@ fn runtime_report(
 
 fn capture_report(
     paths: &Paths,
-    hyprland: Option<&capture::HyprlandPaths>,
+    source: Option<&capture::Source>,
     idle: Option<bool>,
     first_active: Option<String>,
     warnings: &mut Vec<String>,
 ) -> CaptureReport {
     let first_sample = capture_sample(paths, first_active);
-    let first_status = capture_decision(hyprland.is_some(), idle, &first_sample);
+    let first_status = capture_decision(source.is_some(), idle, &first_sample);
     let (status, sample) = if first_status == CaptureStatus::Mismatch {
         // Give the daemon one second to persist the focus change before
         // declaring it stuck.
         thread::sleep(Duration::from_secs(1));
-        let active = hyprland.and_then(|hypr| {
-            capture::query_active_window(&hypr.command_socket)
-                .ok()
-                .flatten()
-        });
+        let active = source.and_then(|source| source.active_window().ok().flatten());
         let second_sample = capture_sample(paths, active);
-        let status = confirm_capture(hyprland.is_some(), idle, &first_sample, &second_sample);
+        let status = confirm_capture(source.is_some(), idle, &first_sample, &second_sample);
         (status, second_sample)
     } else {
         (first_status, first_sample)
@@ -488,7 +484,7 @@ fn capture_report(
         && let (Some(active), Some(tracked)) = (&sample.active_app, &sample.tracked_app)
     {
         warnings.push(format!(
-                "daemon is not following Hyprland focus (active \"{active}\", tracked \"{tracked}\"); check journalctl --user -u screen-time"
+                "daemon is not following compositor focus (active \"{active}\", tracked \"{tracked}\"); check journalctl --user -u screen-time"
             ));
     }
     CaptureReport {
@@ -592,6 +588,9 @@ fn print_text(report: &DoctorReport) {
     }
     println!("  ok    service_state={}", report.service_state);
     if let Some(runtime) = &report.runtime {
+        if runtime.compositor == Some("Sway") {
+            println!("  ok    Sway capture selected");
+        }
         if runtime.hyprland_available {
             println!(
                 "  ok    Hyprland {}",

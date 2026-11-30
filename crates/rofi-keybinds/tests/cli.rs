@@ -27,7 +27,12 @@ fn lists_sections_and_runs_exec_bindings() {
     env.write_config("hypr/hyprland.conf", &config(&env));
 
     env.set_reply("0");
-    let output = env.run(BIN, &[]);
+    let output = env
+        .command(BIN)
+        .env("XDG_CURRENT_DESKTOP", "Hyprland")
+        .env("SWAYSOCK", env.home().join("stale-sway.sock"))
+        .output()
+        .unwrap();
     assert!(
         output.status.success(),
         "rofi-keybinds failed: {}",
@@ -137,4 +142,65 @@ fn missing_hyprland_config_is_reported() {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
+}
+
+#[test]
+fn reads_sway_includes_and_keeps_mode_bindings_reference_only() {
+    let env = TestEnv::new();
+    let config_path = env.home().join("custom-sway");
+    let marker = env.home().join("ran");
+    std::fs::write(
+        &config_path,
+        "set $mod Mod4\n# --- Apps ---\ninclude ${HOME}/parts/*.conf\n",
+    )
+    .unwrap();
+    std::fs::create_dir(env.home().join("parts")).unwrap();
+    std::fs::write(
+        env.home().join("parts/menu.conf"),
+        format!(
+            "# Obsolete app\nbindsym $mod+Return exec false\n\
+             # Start test app\nbindsym --no-repeat $mod+Return exec touch '{}'\n\
+             bindsym $mod+l exec loginctl lock-session\n\
+             mode \"resize\" {{\n    bindsym $mod+Return focus left\n}}\n",
+            marker.display(),
+        ),
+    )
+    .unwrap();
+
+    let run = |reply: &str| {
+        env.set_reply(reply);
+        let output = env
+            .command(BIN)
+            .env("ROFI_KEYBINDS_SWAY_CONFIG", &config_path)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    };
+
+    run("2");
+    assert!(!marker.exists());
+    let rows = env.stdin_log();
+    assert!(!rows.contains("Obsolete app"), "{rows}");
+    assert!(rows.contains("loginctl lock-session"), "{rows}");
+    for label in [
+        "Apps",
+        "resize",
+        "Super+Enter",
+        "Start test app",
+        "focus left",
+    ] {
+        assert!(rows.contains(label), "{rows}");
+    }
+    run("0");
+    for _ in 0..50 {
+        if marker.is_file() {
+            break;
+        }
+        sleep(Duration::from_millis(20));
+    }
+    assert!(marker.is_file());
 }

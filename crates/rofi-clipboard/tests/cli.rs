@@ -54,6 +54,46 @@ esac
 }
 
 #[test]
+fn copying_returns_while_the_selection_owner_keeps_running() {
+    use std::process::Stdio;
+    use std::thread::sleep;
+    use std::time::Duration;
+
+    let env = TestEnv::new();
+    let release = env.home().join("release-owner");
+    env.script(
+        "cliphist",
+        r#"case "$1" in
+  list) printf '7\tone\n' ;;
+  decode) cat ;;
+esac
+"#,
+    );
+    env.script(
+        "wl-copy",
+        r#"cat >/dev/null
+(while [ ! -e "$RELEASE_OWNER" ]; do sleep 0.02; done) </dev/null &
+"#,
+    );
+    env.set_reply("0:one");
+    let mut app = env
+        .command(BIN)
+        .env("RELEASE_OWNER", &release)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+
+    let status = (0..100).find_map(|_| {
+        sleep(Duration::from_millis(20));
+        app.try_wait().unwrap()
+    });
+    std::fs::write(release, b"").unwrap();
+    app.wait().unwrap();
+    assert!(status.is_some_and(|status| status.success()));
+}
+
+#[test]
 fn clear_action_wipes_history_after_confirmation() {
     let env = TestEnv::new();
     let calls = env.home().join("cliphist.log");

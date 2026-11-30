@@ -1,6 +1,6 @@
 # Screen Time
 
-A local screen-time tracker for Hyprland and systemd. Open Rofi to see daily
+A local screen-time tracker for Hyprland or Sway with systemd. Open Rofi to see daily
 totals, app timelines by category, and session details. This crate is part of
 the [rofi-hub](../../README.md) workspace and ships as an independent app: its
 package carries Rofi as a runtime dependency, its provider manifest, its layout
@@ -13,7 +13,7 @@ apps. [See the charts and full comparison →](docs/EVALUATION.md)
 
 ## Quick start
 
-On Linux with Hyprland, Rofi 2.x, minisign, and a systemd user session,
+On Linux with Hyprland or Sway, Rofi 2.x, minisign, and a systemd user session,
 download and verify the release installer as your desktop user:
 
 ```bash

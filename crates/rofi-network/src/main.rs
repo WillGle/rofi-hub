@@ -7,6 +7,8 @@
 //! Details and saved profiles expand inline. Network operations use `nmcli`.
 
 use std::env;
+use std::io::Write;
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, bail};
@@ -88,6 +90,7 @@ fn main() {
 
 fn run(cli: Cli) -> Result<()> {
     which::require("nmcli")?;
+    let wl_copy = which::find("wl-copy");
     let rofi = Rofi::find()?;
     let mut choice = resolve_choice();
     let no_theme = cli.no_theme;
@@ -136,7 +139,8 @@ fn run(cli: Cli) -> Result<()> {
                 .map(|(index, _)| index.to_string())
                 .collect::<Vec<_>>()
                 .join(",");
-            let mut message = main_message(&state, &status, &choice.theme, no_theme);
+            let can_copy = details.is_some() && wl_copy.is_some();
+            let mut message = main_message(&state, &status, &choice.theme, no_theme, can_copy);
             if let Some(details) = &details {
                 message.push('\n');
                 message.push_str(&connection_summary(&state, details, &choice.theme));
@@ -154,6 +158,11 @@ fn run(cli: Cli) -> Result<()> {
                 "-kb-custom-7".to_owned(),
                 "Alt+i".to_owned(),
             ];
+            if can_copy {
+                options
+                    .extra_args
+                    .extend(["-kb-custom-8".to_owned(), "Alt+y".to_owned()]);
+            }
 
             input.restore(&mut options, selected_row);
             if !no_theme {
@@ -168,6 +177,7 @@ fn run(cli: Cli) -> Result<()> {
                     &choice.theme,
                     state.enabled && state.iface.is_some(),
                     details.is_some(),
+                    can_copy,
                 ));
             }
 
@@ -185,6 +195,16 @@ fn run(cli: Cli) -> Result<()> {
                     None
                 } else {
                     Some(load_connection_details(&state))
+                };
+                input = current_input;
+                continue;
+            }
+            if outcome == Outcome::Custom(7)
+                && let (Some(details), Some(wl_copy)) = (&details, &wl_copy)
+            {
+                status = match copy_details(wl_copy, details) {
+                    Ok(()) => "Connection details copied".to_owned(),
+                    Err(error) => format!("Copy failed: {error}"),
                 };
                 input = current_input;
                 continue;
@@ -474,12 +494,17 @@ fn status_line(state: &WifiState, message: &str, theme: &Theme) -> String {
     lines.join("\n")
 }
 
-fn network_toolbar(theme: &Theme, can_scan: bool, show_details: bool) -> String {
-    let buttons = if can_scan {
-        "button-scan, button-details, button-actions"
-    } else {
-        "button-details, button-actions"
-    };
+fn network_toolbar(theme: &Theme, can_scan: bool, show_details: bool, can_copy: bool) -> String {
+    let mut buttons = Vec::with_capacity(4);
+    if can_scan {
+        buttons.push("button-scan");
+    }
+    buttons.push("button-details");
+    if can_copy {
+        buttons.push("button-copy-details");
+    }
+    buttons.push("button-actions");
+    let buttons = buttons.join(", ");
     let details_label = if show_details {
         "Hide details"
     } else {
@@ -509,7 +534,7 @@ box-network-actions {{
     padding: 0 0 2px;
     children: [ {buttons} ];
 }}
-button-scan, button-details, button-actions {{
+button-scan, button-details, button-copy-details, button-actions {{
     expand: false;
     padding: 6px 10px;
     margin: 0 0 2px;
@@ -527,6 +552,10 @@ button-details {{
     content: "{details_label} Alt+i";
     action: "kb-custom-7";
 }}
+button-copy-details {{
+    content: "Copy Alt+y";
+    action: "kb-custom-8";
+}}
 button-actions {{
     content: "Actions Alt+m";
     action: "kb-custom-2";
@@ -538,7 +567,13 @@ button-actions {{
     )
 }
 
-fn main_message(state: &WifiState, status: &str, theme: &Theme, no_theme: bool) -> String {
+fn main_message(
+    state: &WifiState,
+    status: &str,
+    theme: &Theme,
+    no_theme: bool,
+    can_copy: bool,
+) -> String {
     let mut keys = Vec::new();
     if !state.enabled {
         keys.push(("Enter", "Turn Wi-Fi on"));
@@ -555,6 +590,9 @@ fn main_message(state: &WifiState, status: &str, theme: &Theme, no_theme: bool) 
     });
     if no_theme {
         keys.push(("Alt+i", "Details"));
+        if can_copy {
+            keys.push(("Alt+y", "Copy"));
+        }
     }
     let hints = ui::hint(&keys, theme);
     format!("{}\n{hints}", status_line(state, status, theme))
@@ -603,6 +641,43 @@ fn connection_summary(state: &WifiState, details: &ConnectionDetails, theme: &Th
         ));
     }
     lines.join("\n")
+}
+
+fn copy_details(wl_copy: &Path, details: &ConnectionDetails) -> Result<()> {
+    let addresses = joined_values(
+        [details.address.as_deref(), details.ipv6.as_deref()]
+            .into_iter()
+            .flatten(),
+    );
+    let gateways = joined_values(
+        [details.gateway.as_deref(), details.ipv6_gateway.as_deref()]
+            .into_iter()
+            .flatten(),
+    );
+    let dns = joined_values(details.dns.iter().map(String::as_str));
+    let mut child = Command::new(wl_copy)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .context("cannot run wl-copy")?;
+    let mut stdin = child.stdin.take().context("cannot open wl-copy input")?;
+    let write_result = write!(
+        stdin,
+        "Interface: {}\nIP/prefix: {addresses}\nGateway: {gateways}\nDNS: {dns}\nVPN: {}\nSubnet: {}\nBroadcast: {}\nMAC: {}\n",
+        details.iface,
+        details.vpn,
+        details.subnet.as_deref().unwrap_or("--"),
+        details.broadcast.as_deref().unwrap_or("--"),
+        details.mac.as_deref().unwrap_or("--"),
+    );
+    drop(stdin);
+    let status = child.wait()?;
+    if !status.success() {
+        bail!("wl-copy failed: {status}");
+    }
+    write_result?;
+    Ok(())
 }
 
 fn joined_values<'a>(values: impl Iterator<Item = &'a str>) -> String {
@@ -1405,7 +1480,7 @@ mod tests {
 
     #[test]
     fn main_view_reserves_twelve_candidate_rows_plus_the_header() {
-        let toolbar = network_toolbar(&Theme::gruvbox(), true, false);
+        let toolbar = network_toolbar(&Theme::gruvbox(), true, false, false);
         assert!(toolbar.contains("listview { lines: 13;"), "{toolbar}");
         assert!(!toolbar.contains("lines: 12;"), "{toolbar}");
     }

@@ -175,6 +175,21 @@ fn wifi_fixture(extra: &str) -> String {
 }
 
 #[test]
+fn copies_visible_connection_details() {
+    let env = TestEnv::new();
+    env.nmcli(&wifi_fixture("printf '*:Example WiFi:77:WPA2:5180\\n'"));
+    env.script("bin/wl-copy", "#!/bin/sh\ncat > \"$HOME/copied\"\n");
+    let rofi = env.rofi(&["@custom:6", "@custom:7", "@cancel"]);
+    let output = env.command().env("ROFI_BIN", &rofi).output().unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(env.args().contains("Copy Alt+y"), "{}", env.args());
+    let copied = fs::read_to_string(env.home.join("copied")).unwrap();
+    for detail in ["192.0.2.42/24", "192.0.2.1", "192.0.2.53", "wlan0"] {
+        assert!(copied.contains(detail), "{copied}");
+    }
+}
+
+#[test]
 fn main_screen_shows_connection_and_sorted_networks() {
     let env = TestEnv::new();
     env.nmcli(&wifi_fixture(
