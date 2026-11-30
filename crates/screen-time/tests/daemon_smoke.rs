@@ -112,6 +112,10 @@ fn daemon_captures_focus_switches_and_shuts_down_cleanly() {
         .env("SCREEN_TIME_STATE_DIR", &paths.state_dir)
         .env("SCREEN_TIME_RUNTIME_DIR", &paths.runtime_dir)
         .env("SCREEN_TIME_HYPRLAND_DIR", &hypr)
+        // The fixture is a Hyprland socket pair; do not let a live Sway
+        // session redirect the daemon to its own compositor.
+        .env("XDG_CURRENT_DESKTOP", "Hyprland")
+        .env_remove("SWAYSOCK")
         .env("SCREEN_TIME_DISABLE_IDLE", "1")
         .env("SCREEN_TIME_DISABLE_SLEEP", "1")
         .stdin(Stdio::null())

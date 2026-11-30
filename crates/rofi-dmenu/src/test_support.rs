@@ -79,7 +79,13 @@ impl TestEnv {
             .env_remove("ROFI_THEME")
             .env_remove("ROFI_HUB_THEME")
             .env_remove("ROFI_HUB_THEME_FILE")
-            .env_remove("ROFI_CALENDAR_TODAY");
+            .env_remove("ROFI_CALENDAR_TODAY")
+            // Compositor discovery must not leak from the developer session.
+            // Tests that need a source set it explicitly.
+            .env_remove("SWAYSOCK")
+            .env_remove("XDG_CURRENT_DESKTOP")
+            .env_remove("HYPRLAND_INSTANCE_SIGNATURE")
+            .env_remove("ROFI_KEYBINDS_SWAY_CONFIG");
         command
     }
 
