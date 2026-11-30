@@ -3,5 +3,5 @@ version = "1.0.0"
 bin = "rofi-keybinds"
 provider = "providers/keybinds.toml"
 requires = ["rofi"]
-optional_requires = ["hyprctl"]
+optional_requires = ["hyprctl", "swaymsg"]
 service = false

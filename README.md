@@ -15,10 +15,10 @@ state, runtime tools, and release artifact.
 |---|---|---|---|---|
 | Calendar | Ported | 1.2.0 | `rofi-calendar` | Rofi |
 | Clipboard | Ported | 0.8.0 | `rofi-clipboard` | Rofi, `cliphist`, `wl-copy` |
-| Keybinds | Ported | 1.0.0 | `rofi-keybinds` | Rofi |
+| Keybinds | Ported | 1.0.0 | `rofi-keybinds` | Rofi, `hyprctl` or `swaymsg` |
 | Network | Ported | 0.3.0 | `rofi-network` | Rofi, NetworkManager (`nmcli`) |
 | Atomic Tasks | Ported | 0.1.0 | `atomic-note` | Rofi, Bash, jq, awk, flock |
-| Screen Time | Ported · service | 0.5.0 | `rofi-screen-time` | Rofi; owns its user service |
+| Screen Time | Ported · service | 0.5.0 | `rofi-screen-time` | Rofi, `jq`; owns its user service |
 | Hub menu | Optional | 0.3.0 | `rofi-hub-menu` | Rofi, provider manifests |
 
 Every app supports the same `Ctrl+1–4` theme control (`Nord`, `Solarized

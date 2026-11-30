@@ -3,6 +3,6 @@ version = "0.5.0"
 bin = "rofi-screen-time"
 provider = "providers/screen-time.toml"
 requires = ["rofi"]
-optional_requires = []
+optional_requires = ["jq", "swaymsg"]
 service = true
 service_unit = "systemd/screen-time.service"

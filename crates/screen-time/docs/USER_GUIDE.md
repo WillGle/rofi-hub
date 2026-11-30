@@ -1,19 +1,20 @@
 # Screen Time user guide
 
-Screen Time is a local tracker for the Hyprland desktop. It records active
-applications and shows daily totals, time-of-day timelines, and app sessions
-in a keyboard-driven Rofi popup. It keeps history on the device and discards
-window titles. Active time excludes idle gaps and time while the machine is
-suspended. See the [evaluation](EVALUATION.md) for measurements and app
-comparisons.
+Screen Time is a local tracker for the Hyprland and Sway desktops. It records
+active applications and shows daily totals, time-of-day timelines, and app
+sessions in a keyboard-driven Rofi popup. It keeps history on the device and
+discards window titles. Active time excludes idle gaps and time while the
+machine is suspended. See the [evaluation](EVALUATION.md) for measurements and
+app comparisons.
 
 ## Install
 
-Screen Time tracks the active app in a **Hyprland** session and opens its
-dashboard in **Rofi**. Automatic tracking uses a **systemd user session** with
-logind. Use Rofi 2.x for native Wayland and the current dashboard theme. Package
-availability varies by distro release. Check `hyprctl version`, `rofi -version`,
-and `systemctl --user status` from a terminal inside Hyprland.
+Screen Time tracks the active app in a **Hyprland or Sway** session and opens
+its dashboard in **Rofi**. Automatic tracking uses a **systemd user session**
+with logind. Use Rofi 2.x for native Wayland and the current dashboard theme.
+Package availability varies by distro release. Check `hyprctl version`
+(Hyprland) or `swaymsg -t get_version` (Sway), `rofi -version`, and
+`systemctl --user status` from a terminal inside the session.
 
 ### Debian, Ubuntu, Fedora, Arch, and openSUSE
 
@@ -23,16 +24,16 @@ your desktop user.
 | Distro family | Dependency command | Notes |
 |---|---|---|
 | Debian, Ubuntu, Mint, Pop!_OS | `sudo apt install curl minisign rofi` | Ubuntu provides Rofi in Universe. Debian stable and Ubuntu LTS may ship Rofi 1.x. Use a Rofi 2.x package from a trusted source for native Wayland. |
-| Fedora | `sudo dnf install curl minisign rofi` | On Fedora Atomic desktops, provide Rofi and Hyprland in the host session. Run the per-user installer from the host. |
+| Fedora | `sudo dnf install curl minisign rofi` | On Fedora Atomic desktops, provide Rofi and Hyprland or Sway in the host session. Run the per-user installer from the host. |
 | Arch, EndeavourOS, Manjaro | `sudo pacman -Syu --needed curl minisign rofi` | Arch provides Rofi through Extra. |
 | openSUSE | `sudo zypper install curl minisign rofi` | Check availability for your release with `zypper search -s rofi`. |
 
-Install Hyprland using your distro's packages or its
-[upstream installation guide](https://wiki.hypr.land/Getting-Started/Installation/),
-then log in to it. Installing Screen Time on a supported Linux base does
-not add tracking to GNOME, KDE Plasma, Sway, or other compositors.
+Install Hyprland or Sway using your distro's packages or the upstream
+installation guide for your compositor, then log in to it. Screen Time tracks
+only the compositor session it starts in; it does not add tracking to GNOME,
+KDE Plasma, or other compositors.
 
-From a terminal in Hyprland:
+From a terminal in Hyprland or Sway:
 
 ```bash
 base=https://github.com/WillGle/rofi-hub/releases/latest/download
@@ -65,8 +66,8 @@ service, and the provider manifest:
 ~/.config/systemd/user/screen-time.service
 ```
 
-Add `~/.local/bin` to your login session's PATH if Hyprland cannot resolve the
-launcher, or use an absolute path in your Hyprland shortcut.
+Add `~/.local/bin` to your login session's PATH if your compositor cannot
+resolve the launcher, or use an absolute path in your compositor shortcut.
 
 Release archives target Linux x86_64 and, when the ARM build is published,
 AArch64. These are glibc builds. If an older distro reports `GLIBC_* not found`,
@@ -156,8 +157,8 @@ For only the tracker and its service, use
 
 Then run `home-manager switch --flake .#will` from your Home Manager flake,
 using your configuration name. Standalone Home Manager on a non-NixOS distro
-uses that distro's Hyprland session and systemd user manager. Install Rofi via
-Home Manager or through the host distro.
+uses that distro's Hyprland or Sway session and systemd user manager. Install
+Rofi via Home Manager or through the host distro.
 
 Use the Home Manager module for the daemon and launcher together. A
 `nix profile install` installs the package but does not register its user
@@ -174,10 +175,13 @@ screen-time doctor
 rofi-screen-time
 ```
 
-Add a key binding in the Hyprland configuration you manage:
+Add a key binding in the compositor configuration you manage:
 
 ```text
+# Hyprland
 bind = SUPER, S, exec, rofi-screen-time
+# Sway
+bindsym $mod+s exec rofi-screen-time
 ```
 
 The first launch can show an empty day until the daemon records activity.
@@ -355,8 +359,9 @@ Font priority is config `[font]` → `THEME_MONO_FONT` (with
 are raised to 12) → JetBrainsMono Nerd Font 12 pt. `layout.mode = "auto"` switches to the
 48-column timeline when the 96-column timeline plus its labels and stats
 does not fit. `full` and `compact` force a timeline width. `rofi-screen-time` queries the
-focused monitor width with `hyprctl monitors -j`; set
-`SCREEN_TIME_SCREEN_WIDTH` to override it.
+focused monitor width with `hyprctl monitors -j` on Hyprland or
+`swaymsg -t get_outputs` on Sway; set `SCREEN_TIME_SCREEN_WIDTH` to override
+it.
 
 The palette, `static.env`, and font are read on every `render`. A wallpaper or
 font change applies on the next popup open; the daemon does not restart. The
@@ -439,7 +444,7 @@ Run the built-in health check first:
 ```bash
 screen-time doctor
 screen-time doctor --json | jq .
-screen-time doctor --json --no-runtime   # skip Hyprland/Rofi/logind
+screen-time doctor --json --no-runtime   # skip compositor/Rofi/logind
 journalctl --user -u screen-time -n 100 --no-pager
 ```
 
@@ -468,6 +473,13 @@ Common cases:
   `systemctl --user restart screen-time.service`. If this repeats at login,
   configure your Hyprland session to import its environment into the user
   manager and start `graphical-session.target`.
+- **`compositor IPC socket not found` or no live updates on Sway**: the service
+  is not running inside a Sway session, or `SWAYSOCK` is missing. Start the
+  service after the graphical session is ready. From a terminal inside Sway,
+  run `systemctl --user import-environment SWAYSOCK WAYLAND_DISPLAY XDG_CURRENT_DESKTOP`
+  and `systemctl --user restart screen-time.service`. If this repeats at login,
+  configure Sway to import its environment into the user manager and start
+  `graphical-session.target`; the README shows a `sway-session.target` setup.
 - **`logind IdleHint unavailable`**: the system D-Bus or login1 session is not
   reachable. Active time still tracks, but idle gaps may be overcounted.
 - **`logind PrepareForSleep unavailable`**: the system D-Bus or login1 manager
@@ -485,4 +497,4 @@ Common cases:
 - **Rofi reports an existing instance**: close the existing popup before
   reopening. The wrapper uses `$XDG_RUNTIME_DIR/rofi-screen-time.pid`.
 - **Rofi reports a key binding or theme error**: check `rofi -version` and
-  use Rofi 2.x on Hyprland. Check for binding conflicts in your Rofi config.
+  use Rofi 2.x on Wayland. Check for binding conflicts in your Rofi config.
