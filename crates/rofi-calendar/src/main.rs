@@ -13,9 +13,9 @@ use anyhow::Result;
 use chrono::{Datelike, Local, NaiveDate, Weekday};
 use rofi_dmenu::{Item, Level, MenuInput, Outcome, Rofi, Theme, app, escape_markup, ui};
 
-const BTN_PREV: &str = "\u{2190}";
+const BTN_PREV: &str = "\u{2190} Left";
 const BTN_TODAY: &str = "Today Ctrl+t";
-const BTN_NEXT: &str = "\u{2192}";
+const BTN_NEXT: &str = "Right \u{2192}";
 const THEME_HINT: &str = "Ctrl+1–4 Theme";
 const WEEKDAY_SHORT: [&str; 7] = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 const WEEKDAYS: [&str; 7] = [
@@ -648,17 +648,17 @@ mod tests {
     }
 
     #[test]
-    fn side_buttons_are_compact_icons() {
+    fn side_buttons_show_their_shortcuts() {
         let theme = calendar_theme(&Theme::gruvbox());
         assert!(
             theme.contains("width: calc( ( ( 46ch + 60px ) * 0.95 ) min 94% );"),
             "the calendar should be about 10% narrower: {theme}"
         );
-        assert!(theme.contains("content: \"←\";"), "{theme}");
-        assert!(theme.contains("content: \"→\";"), "{theme}");
+        assert!(theme.contains("content: \"← Left\";"), "{theme}");
+        assert!(theme.contains("content: \"Right →\";"), "{theme}");
         assert!(
             theme.contains("button-prev, button-next {\n    expand: false;"),
-            "Prev and Next should shrink to icon buttons: {theme}"
+            "Prev and Next should stay compact beside Today: {theme}"
         );
     }
 

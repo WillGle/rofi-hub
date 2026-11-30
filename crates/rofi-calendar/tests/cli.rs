@@ -15,7 +15,11 @@ fn assert_success(output: &std::process::Output) {
 #[test]
 fn renders_the_month_sheet_and_accepts_free_text() {
     let env = TestEnv::new();
-    let output = env.run(BIN, &[]);
+    let output = env
+        .command(BIN)
+        .env("ROFI_CALENDAR_TODAY", "2026-11-24")
+        .output()
+        .unwrap();
     assert_success(&output);
 
     let args = env.args_log();
@@ -33,9 +37,9 @@ fn renders_the_month_sheet_and_accepts_free_text() {
     assert!(args.contains("action: \"kb-custom-1\""), "{args}");
     assert!(args.contains("action: \"kb-custom-3\""), "{args}");
     assert!(args.contains("action: \"kb-custom-2\""), "{args}");
-    assert!(args.contains("content: \"←\""), "{args}");
+    assert!(args.contains("content: \"← Left\""), "{args}");
     assert!(args.contains("Today Ctrl+t"), "{args}");
-    assert!(args.contains("content: \"→\""), "{args}");
+    assert!(args.contains("content: \"Right →\""), "{args}");
     assert!(args.contains("listview { enabled: false; }"), "{args}");
     assert!(
         args.contains("textbox { horizontal-align: 0.5; }"),
