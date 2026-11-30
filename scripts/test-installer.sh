@@ -74,7 +74,7 @@ done
 
 mkdir -p "$WORK/tools"
 for tool in python3 tar sha256sum awk cut find sed basename dirname readlink \
-    mktemp cp mv rm mkdir chmod cat sort head minisign flock wc tr env bash gzip grep uname; do
+    mktemp cp mv rm mkdir chmod cat sort head minisign flock wc tr env bash gzip grep uname jq; do
     path="$(command -v "$tool" 2>/dev/null || true)"
     [[ -n "$path" ]] && ln -sf "$path" "$WORK/tools/$tool"
 done
@@ -112,7 +112,7 @@ in_env() {
     env HOME="$E/home" \
         XDG_STATE_HOME="$E/state" \
         XDG_CONFIG_HOME="$E/config" \
-        XDG_DATA_HOME="$E/data" \
+        XDG_DATA_HOME="$E/data" XDG_DATA_DIRS="$E/data" \
         XDG_RUNTIME_DIR="$E/run" \
         PATH="$E/bin:$WORK/tools" \
         ROFI_LOG="${ROFI_LOG:-}" \
@@ -145,7 +145,7 @@ assert_no_file "$E/config/rofi-hub-menu" "INS-01 no menu state"
 # The app resolves its own theme and does not read hub variables.
 assert_success "APP-01 calendar runs with fake rofi" in_env "$E/home/.local/bin/rofi-calendar"
 assert_contains "-theme" "$E/rofi.args" "APP-01 app passes a resolved theme"
-assert_contains "$E/run/rofi/theme-calendar.rasi" "$E/rofi.args" "APP-01 app-scoped runtime theme"
+assert_contains "$E/data/rofi/calendar.rasi" "$E/rofi.args" "APP-01 app-scoped packaged theme"
 if [[ -s "$E/rofi.env" ]]; then
     fail "APP-06 app saw ROFI_HUB_* variables"
 else
@@ -200,7 +200,7 @@ assert_failure "INS-11 invalid index schema is rejected" \
 NO_ROFI="$WORK/tools-no-rofi"
 mkdir -p "$NO_ROFI"
 for tool in python3 tar sha256sum awk cut find sed basename dirname readlink \
-    mktemp cp mv rm mkdir chmod cat sort head minisign flock wc tr env bash gzip grep uname; do
+    mktemp cp mv rm mkdir chmod cat sort head minisign flock wc tr env bash gzip grep uname jq; do
     path="$(command -v "$tool" 2>/dev/null || true)"
     [[ -n "$path" ]] && ln -sf "$path" "$NO_ROFI/$tool"
 done

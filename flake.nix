@@ -179,14 +179,17 @@
             crate = "rofi-keybinds";
             id = "keybinds";
             bin = "rofi-keybinds";
-            description = "Hyprland keyboard shortcut reference for Rofi";
+            description = "Sway and Hyprland keyboard shortcut reference for Rofi";
           };
 
           rofiNetwork = mkApp pkgs {
             crate = "rofi-network";
             id = "network";
             bin = "rofi-network";
-            extraRuntime = [ pkgs.networkmanager ];
+            extraRuntime = [
+              pkgs.networkmanager
+              pkgs.wl-clipboard
+            ];
             description = "NetworkManager Wi-Fi and Ethernet menu for Rofi";
           };
 
@@ -194,6 +197,7 @@
             crate = "screen-time";
             id = "screen-time";
             bin = "screen-time";
+            extraRuntime = [ pkgs.jq ];
             description = "Local, per-user screen-time tracker with a Rofi timeline";
             extraInstall = ''
               install -Dm755 crates/screen-time/share/rofi-screen-time \
@@ -272,19 +276,23 @@
                   crate = "rofi-keybinds";
                   id = "keybinds";
                   bin = "rofi-keybinds";
-                  description = "Hyprland keyboard shortcut reference for Rofi (aarch64 cross-build)";
+                  description = "Sway and Hyprland keyboard shortcut reference for Rofi (aarch64 cross-build)";
                 };
                 rofi-network-aarch64 = mkApp crossAarch64 {
                   crate = "rofi-network";
                   id = "network";
                   bin = "rofi-network";
-                  extraRuntime = [ crossAarch64.networkmanager ];
+                  extraRuntime = [
+                    crossAarch64.networkmanager
+                    crossAarch64.wl-clipboard
+                  ];
                   description = "NetworkManager Wi-Fi and Ethernet menu for Rofi (aarch64 cross-build)";
                 };
                 screen-time-aarch64 = mkApp crossAarch64 {
                   crate = "screen-time";
                   id = "screen-time";
                   bin = "screen-time";
+                  extraRuntime = [ crossAarch64.jq ];
                   description = "Local, per-user screen-time tracker with a Rofi timeline (aarch64 cross-build)";
                   extraInstall = ''
                     install -Dm755 crates/screen-time/share/rofi-screen-time \

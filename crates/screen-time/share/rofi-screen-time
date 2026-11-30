@@ -25,9 +25,20 @@ if ! command -v "$rofi_bin" >/dev/null 2>&1; then
     exit 127
 fi
 
-# Rofi uses logical coordinates. Convert the focused Hyprland monitor's
-# physical geometry through its scale before generating the theme/layout.
-if [ -z "${SCREEN_TIME_SCREEN_WIDTH:-}" ] && command -v hyprctl >/dev/null 2>&1; then
+# Rofi uses logical coordinates. Sway reports them directly; Hyprland
+# reports physical pixels and a scale.
+monitor_geometry=
+desktop=${XDG_CURRENT_DESKTOP:-}
+if [ -z "${SCREEN_TIME_SCREEN_WIDTH:-}" ] && [ -n "${SWAYSOCK:-}" ] \
+    && [[ ":${desktop,,}:" != *:hyprland:* ]]; then
+    monitor_geometry=$(swaymsg -r -t get_outputs 2>/dev/null | jq -r '
+        map(select(.active))
+        | (map(select(.focused))[0] // .[0])
+        | .rect
+        | select(.width > 0 and .height > 0)
+        | "\(.width) \(.height)"
+    ' 2>/dev/null)
+elif [ -z "${SCREEN_TIME_SCREEN_WIDTH:-}" ] && command -v hyprctl >/dev/null 2>&1; then
     monitor_geometry=$(hyprctl monitors -j 2>/dev/null | awk '
         /[{]/ { depth++ }
         /"width":[[:space:]]*/ {
@@ -63,11 +74,11 @@ if [ -z "${SCREEN_TIME_SCREEN_WIDTH:-}" ] && command -v hyprctl >/dev/null 2>&1;
             if (!found && have_first) print first
         }
     ')
-    if [ -n "$monitor_geometry" ]; then
-        read -r monitor_width monitor_height <<<"$monitor_geometry"
-        export SCREEN_TIME_SCREEN_WIDTH="$monitor_width"
-        export SCREEN_TIME_SCREEN_HEIGHT="$monitor_height"
-    fi
+fi
+if [ -n "$monitor_geometry" ]; then
+    read -r monitor_width monitor_height <<<"$monitor_geometry"
+    export SCREEN_TIME_SCREEN_WIDTH="$monitor_width"
+    export SCREEN_TIME_SCREEN_HEIGHT="${SCREEN_TIME_SCREEN_HEIGHT:-$monitor_height}"
 fi
 
 runtime_dir="${XDG_RUNTIME_DIR:-/tmp}"

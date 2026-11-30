@@ -243,6 +243,7 @@ jobs:
       - name: Verify release artifacts
         run: |
           set -euo pipefail
+          minisign -Vm assets/install.sh -p minisign.pub
           minisign -Vm assets/index.json -p minisign.pub
           for archive in assets/*.tar.gz; do
             minisign -Vm "$archive" -p minisign.pub

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sign a release index and every per-app tarball with the offline minisign key.
+# Sign the installer, release index and every per-app tarball with the offline minisign key.
 #
 # Usage:
 #   MINISIGN_SECRET_KEY=/path/to/minisign.key scripts/sign-release.sh [DIST]
@@ -33,6 +33,7 @@ sign() {
     printf 'signed %s\n' "${file}.minisig"
 }
 
+sign "${DIST}/install.sh"
 sign "${DIST}/index.json"
 for archive in "${DIST}"/*.tar.gz; do
     [ -e "$archive" ] || continue

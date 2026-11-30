@@ -89,7 +89,7 @@ pub struct DoctorArgs {
     #[arg(long)]
     pub json: bool,
 
-    /// Skip Hyprland, Rofi, logind, and runtime-directory checks.
+    /// Skip compositor IPC, Rofi, logind, and runtime-directory checks.
     #[arg(long)]
     pub no_runtime: bool,
 }

@@ -1,4 +1,4 @@
-//! Hyprland keyboard shortcut reference.
+//! Sway and Hyprland keyboard shortcut reference.
 //!
 //! Every `bind` is shown with its section from `# --- Name ---` comments.
 //! Shortcuts whose dispatcher is `exec` can be launched from the menu; all
@@ -10,6 +10,8 @@ use std::process::{Command, ExitCode, Stdio};
 
 use anyhow::{Context, Result, bail};
 use rofi_dmenu::{Item, MenuInput, Outcome, Rofi, Theme, app, paths, ui};
+
+mod sway;
 
 fn main() -> ExitCode {
     match run() {
@@ -53,11 +55,15 @@ impl Binding {
 }
 
 fn run() -> Result<()> {
-    let config = paths::config_home().join("hypr/hyprland.conf");
-    let text =
-        fs::read_to_string(&config).with_context(|| format!("cannot read {}", config.display()))?;
-
-    let bindings = parse_config(&text);
+    let (config, bindings, source_label) = if let Some(config) = sway::config_path()? {
+        let bindings = sway::read(&config)?;
+        (config, bindings, "Sway config")
+    } else {
+        let config = paths::config_home().join("hypr/hyprland.conf");
+        let text = fs::read_to_string(&config)
+            .with_context(|| format!("cannot read {}", config.display()))?;
+        (config, parse_config(&text), "hyprland.conf")
+    };
     if bindings.is_empty() {
         bail!("no bindings found in {}", config.display());
     }
@@ -83,7 +89,7 @@ fn run() -> Result<()> {
                 ui::header(
                     "SHORTCUTS",
                     &format!("{} bindings", bindings.len()),
-                    "hyprland.conf",
+                    source_label,
                     &theme,
                 ),
                 ui::hint(
@@ -304,7 +310,7 @@ fn combo(mods: &str, key: &str, variables: &HashMap<String, String>) -> String {
         let name = match token.to_ascii_uppercase().as_str() {
             "$MOD" | "SUPER" | "MOD4" => "Super",
             "SHIFT" => "Shift",
-            "ALT" => "Alt",
+            "ALT" | "MOD1" => "Alt",
             "CTRL" | "CONTROL" => "Ctrl",
             _ => token,
         };
@@ -371,24 +377,27 @@ fn describe(dispatcher: &str, argument: &str) -> String {
 }
 
 fn exec_description(command: &str) -> String {
-    let contains = |needle: &str| command.contains(needle);
+    let menu_command = command.replace("rofi-hub-menu ", "rofi-hub ");
+    let contains = |needle: &str| menu_command.contains(needle);
     let mapped = if contains("rofi-hub launcher") || contains("rofi-hub drun") {
         Some("App Launcher")
     } else if contains("rofi-hub calc") {
         Some("Calculator")
     } else if contains("rofi-hub emoji") {
         Some("Emoji Picker")
-    } else if contains("rofi-hub network") {
+    } else if contains("rofi-hub network") || contains("rofi-network") {
         Some("Network Manager")
-    } else if contains("rofi-hub clipboard") {
+    } else if contains("rofi-hub clipboard") || contains("rofi-clipboard") {
         Some("Clipboard History")
+    } else if contains("rofi-screen-time") {
+        Some("Screen Time")
     } else if contains("rofi-hub window") {
         Some("Window Switcher")
     } else if contains("rofi-hub calendar") {
         Some("Calendar")
     } else if contains("rofi-hub power") {
         Some("Power Menu")
-    } else if contains("toggle_waybar") {
+    } else if contains("toggle_waybar") || contains("toggle-waybar") {
         Some("Toggle Waybar")
     } else if contains("monitor-setup") {
         Some("Monitor Setup")

@@ -189,6 +189,40 @@ uninstall one app without touching another. The installer refuses Nix-managed
 paths, verifies checksums and minisign signatures by default, rejects path
 traversal, and never writes themes, `ROFI_HUB_*` variables, or `PATH` wrappers.
 
+### Sway
+
+Use a Wayland-enabled Rofi build, and keep `swaymsg` on PATH. Keybinds reads
+the config path reported by the live session. Set
+`ROFI_KEYBINDS_SWAY_CONFIG` when you want it to read a specific file.
+Workspace, focus and mode bindings are available as a reference.
+
+Screen Time uses `SWAYSOCK` for focus and `swaymsg` with `jq` for the popup's
+logical dimensions. The service follows `graphical-session.target`. Use the
+Sway session's existing systemd integration when it starts a compositor
+target after importing the Wayland environment.
+
+If the distro only imports the environment, create
+`~/.config/systemd/user/sway-session.target`:
+
+```ini
+[Unit]
+Description=Sway graphical session
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target
+After=graphical-session-pre.target
+```
+
+Reload the user manager with `systemctl --user daemon-reload`. On the next
+login, have Sway run the following once during startup. Use this as the
+session startup command in place of a distro snippet that only imports the
+environment.
+
+```sway
+exec "dbus-update-activation-environment --systemd DISPLAY WAYLAND_DISPLAY SWAYSOCK XDG_CURRENT_DESKTOP XDG_SESSION_TYPE && systemctl --user start sway-session.target && { swaymsg -mt subscribe '[]' || true; systemctl --user stop sway-session.target; }"
+```
+
+Use `screen-time doctor` in the session to confirm Sway capture.
+
 ## Use
 
 Direct launch works without the menu:

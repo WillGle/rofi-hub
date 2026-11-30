@@ -16,7 +16,9 @@ use crate::backoff::{FailureLog, next_delay};
 use crate::sessions;
 use crate::timeutil;
 
-const WAIT_FOR_HYPRLAND_DELAY: Duration = Duration::from_secs(2);
+mod sway;
+
+const WAIT_FOR_COMPOSITOR_DELAY: Duration = Duration::from_secs(2);
 const RECONNECT_DELAY: Duration = Duration::from_secs(2);
 const BASE_RETRY_DELAY: Duration = Duration::from_secs(2);
 const MAX_RETRY_DELAY: Duration = Duration::from_secs(5 * 60);
@@ -46,6 +48,58 @@ pub struct HyprlandPaths {
     pub signature: String,
     pub event_socket: PathBuf,
     pub command_socket: PathBuf,
+}
+
+pub enum Source {
+    Hyprland(HyprlandPaths),
+    Sway(PathBuf),
+}
+
+impl Source {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Hyprland(_) => "Hyprland",
+            Self::Sway(_) => "Sway",
+        }
+    }
+
+    pub fn active_window(&self) -> Result<Option<String>> {
+        match self {
+            Self::Hyprland(paths) => query_active_window(&paths.command_socket),
+            Self::Sway(path) => sway::query(path),
+        }
+    }
+
+    fn listen(&self, tx: &Sender<Event>, stop: &Arc<AtomicBool>) -> Result<()> {
+        match self {
+            Self::Hyprland(paths) => connect_and_read(paths, tx, stop),
+            Self::Sway(path) => {
+                let result = sway::listen(path, tx, stop);
+                if !stop.load(Ordering::Relaxed) {
+                    let _ = tx.send(Event::focus(None));
+                }
+                result
+            }
+        }
+    }
+}
+
+pub fn source() -> Option<Source> {
+    let desktop = env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    let desktop_is = |name| {
+        desktop
+            .split(':')
+            .any(|entry| entry.eq_ignore_ascii_case(name))
+    };
+    if !desktop_is("Hyprland")
+        && let Some(socket) = env::var_os("SWAYSOCK").filter(|value| !value.is_empty())
+    {
+        return Some(Source::Sway(socket.into()));
+    }
+    if desktop_is("Sway") {
+        return None;
+    }
+    discover().map(Source::Hyprland)
 }
 
 #[derive(Debug, Deserialize)]
@@ -148,17 +202,16 @@ pub fn run_listener(tx: Sender<Event>, stop: Arc<AtomicBool>) {
     let mut failures = 0u32;
     let mut log = FailureLog::default();
     while !stop.load(Ordering::Relaxed) {
-        let Some(paths) = discover() else {
-            // Waiting for Hyprland is not an error and must not affect the
-            // failure streak.
-            thread::sleep(WAIT_FOR_HYPRLAND_DELAY);
+        let Some(source) = source() else {
+            thread::sleep(WAIT_FOR_COMPOSITOR_DELAY);
             continue;
         };
-        match connect_and_read(&paths, &tx, &stop) {
+        let name = source.name();
+        match source.listen(&tx, &stop) {
             Ok(()) => {
                 failures = 0;
                 if log.recovered() {
-                    eprintln!("screen-time: Hyprland capture: recovered");
+                    eprintln!("screen-time: {name} capture: recovered");
                 }
                 if !stop.load(Ordering::Relaxed) {
                     // A socket that accepts and closes immediately must not
@@ -170,7 +223,7 @@ pub fn run_listener(tx: Sender<Event>, stop: Arc<AtomicBool>) {
                 failures = failures.saturating_add(1);
                 let message = format!("{error:#}");
                 if log.should_log(&message) {
-                    eprintln!("screen-time: Hyprland capture: {message}");
+                    eprintln!("screen-time: {name} capture: {message}");
                 }
                 thread::sleep(next_delay(failures, BASE_RETRY_DELAY, MAX_RETRY_DELAY));
             }
