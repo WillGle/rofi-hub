@@ -22,7 +22,7 @@ THEME_CHOICE="${STATE_HOME}/rofi-apps/atomic-note/theme-choice"
 THEME_STATIC_ENV="${CONFIG_HOME}/theme/static.env"
 ROFI_BIN="${ROFI_BIN:-rofi}"
 ROFI_ARGS=()
-if [ -r "${ROFI_CONFIG:-${CONFIG_HOME}/rofi/config.rasi}" ]; then
+if [ -f "${ROFI_CONFIG:-${CONFIG_HOME}/rofi/config.rasi}" ]; then
   ROFI_ARGS=(-config "${ROFI_CONFIG:-${CONFIG_HOME}/rofi/config.rasi}")
 fi
 app_root="$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")"
@@ -30,7 +30,7 @@ BASE_THEME=""
 for theme in "${CONFIG_HOME}/rofi/atomic-note.rasi" "${ROFI_THEME:-}" \
   "${CONFIG_HOME}/rofi/theme.rasi" "${XDG_DATA_HOME:-${HOME}/.local/share}/rofi/atomic-note.rasi" \
   "$app_root/../share/rofi/atomic-note.rasi" "$app_root/rofi/atomic-note.rasi"; do
-  if [ -n "$theme" ] && [ -r "$theme" ]; then
+  if [ -n "$theme" ] && [ -f "$theme" ]; then
     BASE_THEME="$theme"
     break
   fi
@@ -49,10 +49,10 @@ prompt_rofi() {
 }
 
 if [[ "${1:-}" != --help && "${1:-}" != -h && "${1:-}" != --version ]]; then
-  touch "$TASK_FILE"
+  touch "$TASK_FILE" 2>/dev/null || true
 fi
 
-if [ -r "$THEME_STATIC_ENV" ]; then
+if [ -f "$THEME_STATIC_ENV" ]; then
   # shellcheck disable=SC1090
   . "$THEME_STATIC_ENV"
 fi
@@ -82,7 +82,7 @@ load_runtime_palette() {
   local values=""
   local -a palette=()
 
-  [ -r "$THEME_PALETTE_FILE" ] || return 0
+  [ -f "$THEME_PALETTE_FILE" ] || return 0
   values="$(jq -er '
     [
       .colors.surface.default.color,
@@ -456,7 +456,15 @@ quick_add_prompt() {
 # ── storage ──────────────────────────────────────────────────────────────────
 
 read_tasks() {
-  mapfile -t TASKS < "$TASK_FILE"
+  TASKS=()
+  # Missing or unreadable storage is an empty task list, not an error.
+  [ -r "$TASK_FILE" ] || return 0
+  local line
+  while IFS= read -r line || [ -n "$line" ]; do
+    # Blank lines are not tasks.
+    [ -n "$line" ] || continue
+    TASKS+=("$line")
+  done < "$TASK_FILE"
 }
 
 # Rename atomically so Waybar cannot read a partial list.
@@ -480,7 +488,9 @@ update_tasks() {
   flock 8
   read_tasks
   if "$mutator" "$@"; then
-    write_tasks ${TASKS[@]+"${TASKS[@]}"}
+    if ! write_tasks "${TASKS[@]}"; then
+      status=1
+    fi
   else
     status=1
   fi
@@ -527,7 +537,7 @@ log_done() {
 # ── mutators (run under update_tasks) ────────────────────────────────────────
 
 task_prepend() {
-  TASKS=("$1" ${TASKS[@]+"${TASKS[@]}"})
+  TASKS=("$1" "${TASKS[@]}")
 }
 
 task_drop() {
@@ -567,7 +577,7 @@ task_undo_last() {
   tmp="$(mktemp "${DONE_FILE}.XXXXXX")"
   awk -F '\t' -v b="$batch" '$1 != b' "$DONE_FILE" > "$tmp"
   mv "$tmp" "$DONE_FILE"
-  TASKS=("${restored[@]}" ${TASKS[@]+"${TASKS[@]}"})
+  TASKS=("${restored[@]}" "${TASKS[@]}")
 }
 
 # ── commands ─────────────────────────────────────────────────────────────────
@@ -749,7 +759,7 @@ rofi_menu() {
     local restore_row=0 next_filter="" result="" new_task="" main_children=""
 
     mapfile -t order < <(sorted_task_indices)
-    for i in ${order[@]+"${order[@]}"}; do
+    for i in "${order[@]}"; do
       task="${TASKS[$i]}"
       options+=("$(task_label "$task")")
       row_task+=("$task")
@@ -814,18 +824,18 @@ window {
      width stays close to the previous 54% sheet. */
   width: calc( ( ( 54% + 2em ) max 580px ) min 94% );
   children: [ mainbox ];
-  padding: 12px;
+  padding: 16px;
 }
 
 mainbox {
   children: [ ${main_children} ];
-  spacing: 8px;
+  spacing: 12px;
   padding: 8px;
 }
 
 statusbar {
   expand: false;
-  padding: 6px 9px;
+  padding: 6px 10px;
   border: 1px;
   border-radius: 8px;
   border-color: var(outline, #3c3836);
@@ -1010,7 +1020,7 @@ button-low selected.normal {
 
 inputbar {
   margin: 0;
-  padding: 5px;
+  padding: 8px 12px;
   border: 1px;
   border-radius: 8px;
   border-color: var(outline-soft, #3c3836);
@@ -1030,7 +1040,7 @@ listview {
 }
 
 element {
-  padding: 6px 9px;
+  padding: 6px 10px;
   border-radius: 8px;
   spacing: 7px;
 }

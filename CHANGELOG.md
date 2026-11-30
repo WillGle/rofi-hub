@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Audit Atomic Tasks (ported app): harden its Bash storage helpers against
+  word splitting and glob expansion by quoting task arrays, ignore blank lines in
+  task storage, and make empty storage a safe empty list.
 - Calendar's Prev/Next buttons show their `Left`/`Right` shortcuts.
 - Keep tests deterministic in live compositor sessions: pin the Calendar month,
   clear compositor discovery variables in the shared test harness, and make the
