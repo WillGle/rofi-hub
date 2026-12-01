@@ -1029,7 +1029,7 @@ fn wifi_state() -> Result<WifiState> {
     let devices = nmcli(&["-t", "-f", "DEVICE,TYPE,STATE", "device"])?;
     let mut state = WifiState {
         enabled,
-        ethernet: ethernet_ifaces(),
+        ethernet: ethernet_ifaces(&devices),
         ..WifiState::default()
     };
     for line in devices.lines() {
@@ -1181,9 +1181,8 @@ fn ipv4_network(address: &str) -> Option<(String, String)> {
     ))
 }
 
-fn ethernet_ifaces() -> Vec<Ethernet> {
-    let output = nmcli(&["-t", "-f", "DEVICE,TYPE,STATE", "device"]).unwrap_or_default();
-    output
+fn ethernet_ifaces(devices: &str) -> Vec<Ethernet> {
+    devices
         .lines()
         .filter_map(|line| {
             let fields = split_fields(line, 3);

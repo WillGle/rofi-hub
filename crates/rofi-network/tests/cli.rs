@@ -4,6 +4,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Command, Output};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use tempfile::TempDir;
 
@@ -15,10 +16,15 @@ struct TestEnv {
     runtime: PathBuf,
     state: PathBuf,
     bin: PathBuf,
+    _fixture_lock: MutexGuard<'static, ()>,
 }
 
 impl TestEnv {
     fn new() -> Self {
+        // A concurrent fork can briefly inherit a writable fixture descriptor
+        // and make executing that script fail with ETXTBSY.
+        static FIXTURES: Mutex<()> = Mutex::new(());
+        let fixture_lock = FIXTURES.lock().unwrap_or_else(PoisonError::into_inner);
         let root = TempDir::new().unwrap();
         let home = root.path().join("home");
         let config = root.path().join("config");
@@ -38,6 +44,7 @@ impl TestEnv {
             runtime,
             state,
             bin,
+            _fixture_lock: fixture_lock,
         }
     }
 
@@ -203,6 +210,12 @@ fn main_screen_shows_connection_and_sorted_networks() {
     let rofi = env.rofi(&["@cancel"]);
     let output = env.command().env("ROFI_BIN", &rofi).output().unwrap();
     assert!(output.status.success(), "{}", stderr(&output));
+    let calls = env.nmcli_log();
+    assert_eq!(
+        calls.matches("-t -f DEVICE,TYPE,STATE device\n").count(),
+        1,
+        "{calls}"
+    );
 
     let args = env.args();
     let stdin = env.stdin();
@@ -435,6 +448,7 @@ fn no_adapter_lists_ethernet_and_wifi_off_lists_turn_on() {
         "{}",
         env.stdin()
     );
+    drop(env);
 
     let env = TestEnv::new();
     env.nmcli(
