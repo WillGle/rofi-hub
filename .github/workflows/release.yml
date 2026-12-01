@@ -104,17 +104,12 @@ jobs:
           scripts/test-performance.sh
 
   bundle:
-    name: bundle (${{ matrix.arch }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            arch: x86_64
-          - os: ubuntu-24.04-arm
-            arch: aarch64
-    runs-on: ${{ matrix.os }}
+    name: bundle (x86_64)
+    runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      ARCH: x86_64
+      DIST: dist
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -122,19 +117,16 @@ jobs:
       - name: Install minisign
         run: sudo apt-get update && sudo apt-get install -y minisign
       - name: Build per-app release artifacts
-        env:
-          ARCH: ${{ matrix.arch }}
-          DIST: dist
         run: scripts/package-release.sh
       - name: Bundle check through install.sh
         run: scripts/test-bundle.sh dist
       - name: Upload release artifacts
         uses: actions/upload-artifact@v5
         with:
-          name: rofi-apps-${{ matrix.arch }}
+          name: rofi-apps-x86_64
           path: |
             dist/*.tar.gz
-            dist/index-${{ matrix.arch }}.json
+            dist/index-x86_64.json
             dist/SHA256SUMS
             dist/install.sh
             dist/uninstall.sh
@@ -160,23 +152,6 @@ jobs:
       - name: Workflow lint
         run: nix shell nixpkgs#actionlint -c actionlint
 
-  nix-arm:
-    name: NIX-07 native aarch64
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v7
-      - uses: cachix/install-nix-action@v32
-      - name: Build every app natively on aarch64
-        run: |
-          set -euo pipefail
-          test "$(uname -m)" = "aarch64"
-          for app in rofi-calendar rofi-clipboard rofi-keybinds rofi-network atomic-note screen-time rofi-hub-menu; do
-            out="$(nix build --no-link --print-out-paths ".#$app")"
-            echo "built $app: $out"
-            nix path-info -rSh "$out" | sed "s/^/closure $app: /"
-          done
-
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs:
@@ -187,7 +162,6 @@ jobs:
       - bundle
       - cross-distro
       - nix
-      - nix-arm
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -218,12 +192,12 @@ jobs:
           import pathlib
           index = json.loads(pathlib.Path("assets/index.json").read_text())
           assert index["schema"] == 2, index["schema"]
-          assert index["architectures"] == ["aarch64", "x86_64"], index["architectures"]
+          assert index["architectures"] == ["x86_64"], index["architectures"]
           for entry in index["apps"]:
-              for arch in ("x86_64", "aarch64"):
+              for arch in ("x86_64",):
                   assert f"url_{arch}" in entry, (entry["id"], arch)
                   assert f"sha256_{arch}" in entry, (entry["id"], arch)
-          print(f"index maps {len(index['apps'])} apps to both architectures")
+          print(f"index maps {len(index['apps'])} apps to x86_64")
           PY
       - name: Sign release artifacts
         env:
