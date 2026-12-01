@@ -1,5 +1,9 @@
 mod common;
 
+use std::fs;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::path::PathBuf;
+
 use common::{Fixture, init_tz};
 
 fn theme_background(fixture: &Fixture) -> String {
@@ -9,6 +13,37 @@ fn theme_background(fixture: &Fixture) -> String {
         .find(|line| line.trim_start().starts_with("background-color:"))
         .expect("generated theme has no background");
     line.trim().to_owned()
+}
+
+#[test]
+fn launcher_theme_cache_reuses_identical_bytes_and_refreshes_changed_palette() {
+    let fixture = Fixture::empty();
+    let runtime = fixture.paths.runtime_dir.to_str().unwrap();
+    let cache = || {
+        PathBuf::from(
+            fixture
+                .render_env(
+                    &["render", "--format", "rofi-theme-path"],
+                    &[("XDG_RUNTIME_DIR", runtime)],
+                )
+                .trim(),
+        )
+    };
+    fixture.write_config("[theme]\nmode = \"solarized\"\n");
+    let path = cache();
+    assert!(path.starts_with(&fixture.paths.runtime_dir), "{path:?}");
+    let metadata = fs::metadata(&path).unwrap();
+    assert_eq!(metadata.permissions().mode() & 0o777, 0o600);
+    let contents = fs::read_to_string(&path).unwrap();
+    assert!(contents.contains("#fdf6e3"));
+    assert_eq!(cache(), path);
+    let hit = fs::metadata(&path).unwrap();
+    assert_eq!(hit.ino(), metadata.ino());
+    assert_eq!(hit.modified().unwrap(), metadata.modified().unwrap());
+
+    fixture.write_config("[theme]\nmode = \"nord\"\n");
+    assert_eq!(cache(), path);
+    assert!(fs::read_to_string(path).unwrap().contains("#2e3440"));
 }
 
 #[test]

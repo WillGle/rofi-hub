@@ -51,6 +51,42 @@ rofi-screen-time
 Bind `rofi-screen-time` in your compositor. History:
 `${XDG_STATE_HOME:-~/.local/state}/screen-time/screen-time.db`.
 
+### Sway session
+
+The Screen Time service follows the systemd user `graphical-session.target`.
+It needs `SWAYSOCK` in the user manager's environment. This applies to the
+NixOS and Home Manager modules and to the service installed by `install.sh`.
+On non-Nix installations, make `swaymsg` and `jq` available to the launcher
+for automatic popup sizing.
+
+Use your session's existing systemd integration if it already imports the
+Sway environment and starts the graphical session target. Otherwise, create
+`~/.config/systemd/user/sway-session.target`:
+
+```ini
+[Unit]
+Description=Sway graphical session
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target
+After=graphical-session-pre.target
+```
+
+Run `systemctl --user daemon-reload`. In Sway's configuration, use the
+following in place of a startup command that only imports the environment:
+
+```sway
+exec "dbus-update-activation-environment --systemd DISPLAY WAYLAND_DISPLAY SWAYSOCK XDG_CURRENT_DESKTOP XDG_SESSION_TYPE && systemctl --user start sway-session.target && { swaymsg -mt subscribe '[]' || true; systemctl --user stop sway-session.target; }"
+```
+
+Log in again and run `screen-time doctor` from inside Sway. To refresh the
+environment and restart the service in an existing session:
+
+```bash
+systemctl --user import-environment SWAYSOCK WAYLAND_DISPLAY XDG_CURRENT_DESKTOP
+systemctl --user restart screen-time.service
+screen-time doctor
+```
+
 ## Use
 
 ```bash

@@ -111,8 +111,8 @@ pub struct SnapshotArgs {
 
 #[derive(Debug, Args)]
 pub struct RenderArgs {
-    /// Output format: `rofi` for the UI payload, `rofi-theme` for the resolved
-    /// generated theme file.
+    /// Output format: `rofi` for the UI payload, `rofi-theme` for the theme
+    /// contents, or `rofi-theme-path` for the cached theme path.
     #[arg(long, value_name = "FORMAT", default_value = "rofi")]
     pub format: String,
 
@@ -267,15 +267,22 @@ fn run_snapshot(args: SnapshotArgs) -> Result<()> {
 }
 
 fn run_render(args: RenderArgs) -> Result<()> {
-    if args.format != "rofi" && args.format != "rofi-theme" {
-        bail!(
-            "unsupported format {:?}; use `rofi` or `rofi-theme`",
-            args.format
-        );
-    }
-    if args.format == "rofi-theme" {
-        print!("{}", ui::launcher_theme()?.rofi_rasi());
-        return Ok(());
+    match args.format.as_str() {
+        "rofi-theme" => {
+            print!("{}", ui::launcher_theme()?.rofi_rasi());
+            return Ok(());
+        }
+        "rofi-theme-path" => {
+            let content = ui::launcher_theme()?.rofi_rasi();
+            let path = rofi_dmenu::theme::write_generated_theme("screen-time", &content)
+                .context("cannot write the Screen Time theme cache")?;
+            std::io::stdout().write_all(path.as_os_str().as_encoded_bytes())?;
+            return Ok(());
+        }
+        "rofi" => {}
+        format => {
+            bail!("unsupported format {format:?}; use `rofi`, `rofi-theme`, or `rofi-theme-path`")
+        }
     }
     if let Some(now) = &args.now {
         // SAFETY: the renderer is single-threaded here. The test hook is an

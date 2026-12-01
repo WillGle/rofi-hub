@@ -81,9 +81,6 @@ if [ -n "$monitor_geometry" ]; then
     export SCREEN_TIME_SCREEN_HEIGHT="${SCREEN_TIME_SCREEN_HEIGHT:-$monitor_height}"
 fi
 
-runtime_dir="${XDG_RUNTIME_DIR:-/tmp}"
-theme_dir="${runtime_dir}/screen-time"
-theme_file="${theme_dir}/rofi-theme.rasi"
 unset SCREEN_TIME_ROFI_THEME_REQUEST SCREEN_TIME_ROFI_REOPEN
 theme_request=$(mktemp "${TMPDIR:-/tmp}/screen-time-theme-request.XXXXXX" 2>/dev/null || true)
 if [ -n "$theme_request" ]; then
@@ -103,18 +100,10 @@ run_popup() {
     elif [ -n "${ROFI_THEME:-}" ] && [ -r "${ROFI_THEME}" ]; then
         theme_args=(-theme "$ROFI_THEME")
     fi
-    if [ "${#theme_args[@]}" -eq 0 ] && mkdir -p "$theme_dir" 2>/dev/null; then
-        theme_tmp=$(mktemp "${theme_dir}/rofi-theme.XXXXXX" 2>/dev/null || true)
-        if [ -n "$theme_tmp" ]; then
-            if "$dir/screen-time" render --format rofi-theme >"$theme_tmp" 2>/dev/null \
-                && [ -s "$theme_tmp" ]; then
-                chmod 600 "$theme_tmp"
-                mv -f -- "$theme_tmp" "$theme_file"
-                theme_args=(-theme "$theme_file")
-            else
-                rm -f -- "$theme_tmp"
-            fi
-        fi
+    if [ "${#theme_args[@]}" -eq 0 ] &&
+        theme_file=$("$dir/screen-time" render --format rofi-theme-path 2>/dev/null) &&
+        [ -r "$theme_file" ]; then
+        theme_args=(-theme "$theme_file")
     fi
     if [ "${#theme_args[@]}" -eq 0 ]; then
         # Packaged fallbacks, including the Nix package layout.

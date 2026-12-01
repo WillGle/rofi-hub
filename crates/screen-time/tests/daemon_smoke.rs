@@ -1,23 +1,14 @@
 use std::fs;
 use std::io::{Read, Write};
-use std::os::unix::net::UnixListener;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::Once;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use screen_time::db::Database;
 use screen_time::paths::Paths;
 use screen_time::snapshot;
-
-fn init_tz() {
-    static ONCE: Once = Once::new();
-    ONCE.call_once(|| {
-        // SAFETY: this test process only runs the daemon child with TZ=UTC.
-        unsafe { std::env::set_var("TZ", "UTC") };
-    });
-}
 
 fn setup_paths(root: &Path) -> Paths {
     let state = root.join("state");
@@ -67,6 +58,59 @@ fn fake_hyprland(dir: &Path) -> PathBuf {
     dir.to_path_buf()
 }
 
+fn sway_request(stream: &mut UnixStream) -> (u32, Vec<u8>) {
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let mut header = [0; 14];
+    stream.read_exact(&mut header).unwrap();
+    assert_eq!(&header[..6], b"i3-ipc");
+    let len = u32::from_le_bytes(header[6..10].try_into().unwrap());
+    let kind = u32::from_le_bytes(header[10..14].try_into().unwrap());
+    let mut payload = vec![0; len as usize];
+    stream.read_exact(&mut payload).unwrap();
+    (kind, payload)
+}
+
+fn sway_reply(stream: &mut UnixStream, kind: u32, payload: &[u8]) {
+    stream.write_all(b"i3-ipc").unwrap();
+    stream
+        .write_all(&(payload.len() as u32).to_le_bytes())
+        .unwrap();
+    stream.write_all(&kind.to_le_bytes()).unwrap();
+    stream.write_all(payload).unwrap();
+}
+
+fn fake_sway(socket: &Path) -> thread::JoinHandle<()> {
+    let listener = UnixListener::bind(socket).unwrap();
+    thread::spawn(move || {
+        let (mut events, _) = listener.accept().unwrap();
+        let (kind, payload) = sway_request(&mut events);
+        assert_eq!(kind, 2);
+        assert_eq!(payload, br#"["window","workspace"]"#);
+        sway_reply(&mut events, 2, br#"{"success":true}"#);
+
+        let (mut tree, _) = listener.accept().unwrap();
+        assert_eq!(sway_request(&mut tree), (4, Vec::new()));
+        sway_reply(
+            &mut tree,
+            4,
+            br#"{"nodes":[{"focused":true,"window_properties":{"class":"code"}}]}"#,
+        );
+        thread::sleep(Duration::from_secs(2));
+        sway_reply(
+            &mut events,
+            0x8000_0003,
+            br#"{"change":"focus","container":{"app_id":"firefox"}}"#,
+        );
+        // Hold the subscription open until the daemon has flushed its data.
+        events
+            .set_read_timeout(Some(Duration::from_secs(15)))
+            .unwrap();
+        assert_eq!(events.read(&mut [0; 1]).unwrap(), 0);
+    })
+}
+
 struct DaemonGuard {
     child: Option<Child>,
 }
@@ -100,22 +144,39 @@ impl Drop for DaemonGuard {
 
 #[test]
 fn daemon_captures_focus_switches_and_shuts_down_cleanly() {
-    init_tz();
+    check_daemon_capture("Hyprland");
+}
+
+#[test]
+fn sway_daemon_captures_focus_switches_and_shuts_down_cleanly() {
+    check_daemon_capture("Sway");
+}
+
+fn check_daemon_capture(desktop: &str) {
     let root = tempfile::tempdir().unwrap();
     let paths = setup_paths(root.path());
-    let hypr = fake_hyprland(&root.path().join("hypr").join("sig"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_screen-time"));
+    command
+        .env("XDG_CURRENT_DESKTOP", desktop)
+        .env_remove("SWAYSOCK")
+        .env_remove("SCREEN_TIME_HYPRLAND_DIR");
+    let sway = if desktop == "Sway" {
+        let socket = root.path().join("sway.sock");
+        let server = fake_sway(&socket);
+        command.env("SWAYSOCK", socket);
+        Some(server)
+    } else {
+        let hypr = fake_hyprland(&root.path().join("hypr").join("sig"));
+        command.env("SCREEN_TIME_HYPRLAND_DIR", hypr);
+        None
+    };
 
-    let child = Command::new(env!("CARGO_BIN_EXE_screen-time"))
+    let child = command
         .arg("daemon")
         .env("TZ", "UTC")
         .env("HOME", root.path())
         .env("SCREEN_TIME_STATE_DIR", &paths.state_dir)
         .env("SCREEN_TIME_RUNTIME_DIR", &paths.runtime_dir)
-        .env("SCREEN_TIME_HYPRLAND_DIR", &hypr)
-        // The fixture is a Hyprland socket pair; do not let a live Sway
-        // session redirect the daemon to its own compositor.
-        .env("XDG_CURRENT_DESKTOP", "Hyprland")
-        .env_remove("SWAYSOCK")
         .env("SCREEN_TIME_DISABLE_IDLE", "1")
         .env("SCREEN_TIME_DISABLE_SLEEP", "1")
         .stdin(Stdio::null())
@@ -129,13 +190,16 @@ fn daemon_captures_focus_switches_and_shuts_down_cleanly() {
     let mut snapshot = None;
     while Instant::now() < deadline {
         if let Ok(Some(value)) = snapshot::read(&paths.live_path) {
-            let closed_an_app = value.apps.values().any(|app| app.closed_seconds >= 1);
+            let closed_code = value
+                .apps
+                .get("Code")
+                .is_some_and(|app| app.closed_seconds >= 1);
             let open_app = value
                 .open
                 .as_ref()
                 .map(|open| open.app.as_str())
                 .unwrap_or("");
-            if closed_an_app && !open_app.is_empty() {
+            if closed_code && open_app == "Firefox" {
                 snapshot = Some(value);
                 break;
             }
@@ -148,10 +212,7 @@ fn daemon_captures_focus_switches_and_shuts_down_cleanly() {
         chrono::Utc::now().format("%Y-%m-%d").to_string()
     );
     assert!(snapshot.closed_active_seconds >= 1);
-    assert!(matches!(
-        snapshot.open.as_ref().unwrap().app.as_str(),
-        "Code" | "Firefox"
-    ));
+    assert_eq!(snapshot.open.as_ref().unwrap().app, "Firefox");
     // Event timestamps are now sampled when an event is received, so the
     // open interval must exist for a whole second before shutdown or its
     // sub-second tail is legitimately discarded by second truncation.
@@ -163,6 +224,9 @@ fn daemon_captures_focus_switches_and_shuts_down_cleanly() {
     unsafe { libc::kill(child.pid() as i32, libc::SIGTERM) };
     let status = child.wait();
     assert!(status.success(), "daemon exited with {status}");
+    if let Some(server) = sway {
+        server.join().unwrap();
+    }
 
     assert!(
         !paths.live_path.exists(),

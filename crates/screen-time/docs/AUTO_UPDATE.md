@@ -29,7 +29,10 @@ bash install.sh --app screen-time --no-service
 bash install.sh --list
 ```
 
-Updates do not restart the daemon. Uninstall keeps database and config.
+Updates keep the original service install choice and leave the daemon's
+enabled and running state alone. After updating a running daemon, use
+`systemctl --user restart screen-time.service` when you want it to load the
+new binary. Uninstall keeps database and config.
 
 ## Release verification
 
