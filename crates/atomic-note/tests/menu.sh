@@ -93,12 +93,16 @@ run_menu() {
     reply_file="$1"
     shift
     printf '%s\n' "$@" >"$reply_file"
-    timeout 10 bash "$APP" >"$ENV_DIR/out" 2>"$ENV_DIR/err" || true
+    if ! timeout 10 bash "$APP" >"$ENV_DIR/out" 2>"$ENV_DIR/err"; then
+        fail "menu exited unsuccessfully"
+        cat "$ENV_DIR/err" >&2
+    fi
 }
 
 new_env 1
 run_menu "$REPLY_FILE" "@row:0:Alpha" "@custom:4:0:Alpha" "@cancel"
-assert_contains "[Moderate] Beta task" "$HOME/.atomic_tasks" "done removes the selected task"
+assert_not_contains "[Critical] Alpha task" "$HOME/.atomic_tasks" "done removes the selected task"
+assert_contains "[Moderate] Beta task" "$HOME/.atomic_tasks" "done preserves other tasks"
 assert_contains "[Critical] Alpha task" "$HOME/.atomic_tasks.done" "done keeps an undo log"
 assert_contains "-filter" "$ARGS_LOG" "the typed filter is passed on reopen"
 assert_contains "Alpha" "$ARGS_LOG" "the typed filter survives the action"
@@ -179,6 +183,96 @@ else
 fi
 run_menu "$REPLY_FILE" "@cancel"
 assert_not_contains "#2e3440" "$THEME_DIR/theme.5" "Ctrl+4 restores the Auto palette"
+
+new_env 6
+cp "$HOME/.atomic_tasks" "$ENV_DIR/active.before"
+chmod 000 "$HOME/.atomic_tasks"
+if [[ ! -r "$HOME/.atomic_tasks" ]]; then
+    if bash "$APP" add "new task" >/dev/null 2>&1; then
+        fail "add refuses unreadable task storage"
+    else
+        pass "add refuses unreadable task storage"
+    fi
+fi
+chmod 600 "$HOME/.atomic_tasks"
+if cmp -s "$HOME/.atomic_tasks" "$ENV_DIR/active.before"; then
+    pass "unreadable task storage keeps its contents"
+else
+    fail "unreadable task storage keeps its contents"
+fi
+
+new_env 7
+cp "$HOME/.atomic_tasks" "$ENV_DIR/active.before"
+export REAL_MKTEMP
+REAL_MKTEMP="$(command -v mktemp)"
+cat >"$ENV_DIR/bin/mktemp" <<'EOF'
+#!/usr/bin/env bash
+tmp="$("$REAL_MKTEMP" "$@")" || exit
+rm -- "$tmp"
+ln -s /dev/full "$tmp"
+printf '%s\n' "$tmp"
+EOF
+chmod +x "$ENV_DIR/bin/mktemp"
+if bash "$APP" add "new task" >/dev/null 2>&1; then
+    fail "add reports a failed temporary write"
+else
+    pass "add reports a failed temporary write"
+fi
+if [[ ! -L "$HOME/.atomic_tasks" ]] && cmp -s "$HOME/.atomic_tasks" "$ENV_DIR/active.before"; then
+    pass "failed temporary write preserves active tasks"
+else
+    fail "failed temporary write preserves active tasks"
+fi
+rm -- "$ENV_DIR/bin/mktemp"
+
+new_env 8
+cp "$HOME/.atomic_tasks" "$ENV_DIR/active.before"
+printf '123\t[High] Restore me\n' >"$HOME/.atomic_tasks.done"
+cp "$HOME/.atomic_tasks.done" "$ENV_DIR/done.before"
+export REAL_MV
+REAL_MV="$(command -v mv)"
+cat >"$ENV_DIR/bin/mv" <<'EOF'
+#!/usr/bin/env bash
+[[ "${!#}" != "$FAIL_DEST" ]] || exit 73
+exec "$REAL_MV" "$@"
+EOF
+chmod +x "$ENV_DIR/bin/mv"
+for operation in undo done-top; do
+    for destination in .atomic_tasks .atomic_tasks.done; do
+        cp "$ENV_DIR/active.before" "$HOME/.atomic_tasks"
+        cp "$ENV_DIR/done.before" "$HOME/.atomic_tasks.done"
+        if FAIL_DEST="$HOME/$destination" bash "$APP" "$operation" >/dev/null 2>&1; then
+            fail "$operation reports failed rename of $destination"
+        else
+            pass "$operation reports failed rename of $destination"
+        fi
+        if cmp -s "$HOME/.atomic_tasks" "$ENV_DIR/active.before" &&
+            cmp -s "$HOME/.atomic_tasks.done" "$ENV_DIR/done.before"; then
+            pass "$operation preserves both files after failed rename of $destination"
+        else
+            fail "$operation preserves both files after failed rename of $destination"
+        fi
+    done
+done
+if compgen -G "$HOME/.atomic_tasks.??????" >/dev/null ||
+    compgen -G "$HOME/.atomic_tasks.done.??????" >/dev/null; then
+    fail "failed operations clean up temporary storage"
+else
+    pass "failed operations clean up temporary storage"
+fi
+
+new_env 9
+cat >"$ENV_DIR/bin/date" <<'EOF'
+#!/bin/sh
+printf '123\n'
+EOF
+chmod +x "$ENV_DIR/bin/date"
+if bash "$APP" done-top && bash "$APP" done-top && bash "$APP" undo &&
+    [[ "$(cat "$HOME/.atomic_tasks")" == '[Moderate] Beta task' ]]; then
+    pass "Undo restores only the latest Done when both complete in the same second"
+else
+    fail "Undo restores only the latest Done when both complete in the same second"
+fi
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 ((FAIL == 0))

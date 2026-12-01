@@ -7,7 +7,7 @@ set -euo pipefail
 #   Order     shown by priority (critical → low), then file order; a new task
 #             is prepended so it leads its group, "move to top" puts it first.
 #   Undo      done/clear move the lines to ~/.atomic_tasks.done as
-#             "<batch epoch><TAB>line"; `undo` (Alt+z in the menu) restores the
+#             "<batch id><TAB>line"; `undo` (Alt+z in the menu) restores the
 #             most recent batch.
 #   Quick add one screen: a priority prefix in the text replaces the picker —
 #             "!! …" critical · "! …" high · "- …" low · none = moderate ·
@@ -47,10 +47,6 @@ prompt_rofi() {
   fi
   show_rofi "${args[@]}" "$@"
 }
-
-if [[ "${1:-}" != --help && "${1:-}" != -h && "${1:-}" != --version ]]; then
-  touch "$TASK_FILE" 2>/dev/null || true
-fi
 
 if [ -f "$THEME_STATIC_ENV" ]; then
   # shellcheck disable=SC1090
@@ -323,55 +319,31 @@ priority_label() {
   esac
 }
 
-priority_icon() {
-  case "$1" in
-    critical) printf '%s\n' "◆" ;;
-    high)     printf '%s\n' "▲" ;;
-    moderate) printf '%s\n' "●" ;;
-    low)      printf '%s\n' "○" ;;
-  esac
-}
+declare -A PRIORITY_ICON=([critical]="◆" [high]="▲" [moderate]="●" [low]="○")
+declare -A PRIORITY_BG=(
+  [critical]="$TASK_CRITICAL_BG" [high]="$TASK_HIGH_BG"
+  [moderate]="$TASK_MODERATE_BG" [low]="$TASK_LOW_BG"
+)
 
-priority_bg() {
-  case "$1" in
-    critical) printf '%s\n' "$TASK_CRITICAL_BG" ;;
-    high)     printf '%s\n' "$TASK_HIGH_BG" ;;
-    moderate) printf '%s\n' "$TASK_MODERATE_BG" ;;
-    low)      printf '%s\n' "$TASK_LOW_BG" ;;
-  esac
-}
-
-# Sort key: lower is shown first.
-priority_rank() {
-  case "$1" in
-    critical) printf '0\n' ;;
-    high)     printf '1\n' ;;
-    moderate) printf '2\n' ;;
-    low)      printf '3\n' ;;
-    *)        printf '2\n' ;;
-  esac
-}
-
-task_priority() {
-  local task="$1"
-  local lower="${task,,}"
-  case "$lower" in
-    \[critical\]*|\[a\]*) printf '%s\n' "critical" ;;
-    \[high\]*|\[b\]*)     printf '%s\n' "high" ;;
-    \[moderate\]*|\[medium\]*|\[c\]*) printf '%s\n' "moderate" ;;
-    \[low\]*|\[d\]*)      printf '%s\n' "low" ;;
-    *)                    printf '%s\n' "moderate" ;;
-  esac
+# Set the caller's priority and body together for each task.
+parse_task() {
+  local raw="$1"
+  priority=moderate
+  body="$raw"
+  if [[ "${raw,,}" =~ ^\[(critical|high|moderate|medium|low|a|b|c|d)\][[:space:]]* ]]; then
+    body="${raw:${#BASH_REMATCH[0]}}"
+    case "${BASH_REMATCH[1]}" in
+      critical|a) priority=critical ;;
+      high|b)     priority=high ;;
+      low|d)      priority=low ;;
+    esac
+  fi
 }
 
 task_body() {
-  local task="$1"
-  # Strip tags case-insensitively to avoid duplicating hand-edited prefixes.
-  if [[ "${task,,}" =~ ^\[(critical|high|moderate|medium|low|a|b|c|d)\][[:space:]]* ]]; then
-    printf '%s\n' "${task:${#BASH_REMATCH[0]}}"
-    return 0
-  fi
-  printf '%s\n' "$task"
+  local priority body
+  parse_task "$1"
+  printf '%s\n' "$body"
 }
 
 format_task() {
@@ -392,16 +364,15 @@ parse_quick_add() {
     '!!'*) priority="critical"; body="${text#!!}" ;;
     '!'*)  priority="high";     body="${text#!}" ;;
     '-'*)  priority="low";      body="${text#-}" ;;
-    *)     priority="$(task_priority "$text")"; body="$(task_body "$text")" ;;
+    *)     parse_task "$text" ;;
   esac
   printf '%s\t%s\n' "$priority" "$(trim_whitespace "$body")"
 }
 
 escape_markup() {
-  local value="${1//&/"&amp;"}"
+  local value="${2//&/"&amp;"}"
   value="${value//</"&lt;"}"
-  value="${value//>/"&gt;"}"
-  printf '%s\n' "$value"
+  printf -v "$1" '%s' "${value//>/"&gt;"}"
 }
 
 rasi_quote() {
@@ -409,41 +380,17 @@ rasi_quote() {
 }
 
 chip_label() {
-  local icon="$1"
-  local bg="$2"
-  local label="$3"
+  local font label
+  escape_markup font "$CHIP_ICON_FONT_DESC"
+  escape_markup label "$3"
   printf '<span bgcolor="%s" foreground="%s"><span font_desc="%s"> %s </span></span>  %s\n' \
-    "$bg" \
-    "$ACTION_FG" \
-    "$(escape_markup "$CHIP_ICON_FONT_DESC")" \
-    "$icon" \
-    "$(escape_markup "$label")"
-}
-
-icon_chip() {
-  local icon="$1"
-  local bg="$2"
-  printf '<span bgcolor="%s" foreground="%s"><span font_desc="%s"> %s </span></span>\n' \
-    "$bg" \
-    "$ACTION_FG" \
-    "$(escape_markup "$CHIP_ICON_FONT_DESC")" \
-    "$icon"
+    "$2" "$ACTION_FG" "$font" "$1" "$label"
 }
 
 empty_task_label() {
   printf '<span foreground="%s" weight="600">No active tasks</span>  <span foreground="%s" size="small">Alt+a to add one</span>\n' \
     "$SECTION_FG" \
     "$INFO_FG"
-}
-
-task_label() {
-  local task="$1"
-  local priority body
-  priority="$(task_priority "$task")"
-  body="$(task_body "$task")"
-  printf '%s  <span weight="600">%s</span>\n' \
-    "$(icon_chip "$(priority_icon "$priority")" "$(priority_bg "$priority")")" \
-    "$(escape_markup "$body")"
 }
 
 # ── prompts ──────────────────────────────────────────────────────────────────
@@ -457,50 +404,82 @@ quick_add_prompt() {
 
 read_tasks() {
   TASKS=()
-  # Missing or unreadable storage is an empty task list, not an error.
-  [ -r "$TASK_FILE" ] || return 0
+  [[ -e "$TASK_FILE" || -L "$TASK_FILE" ]] || return 0
+  if [[ ! -f "$TASK_FILE" || ! -r "$TASK_FILE" ]]; then
+    printf 'atomic-note: cannot read %s\n' "$TASK_FILE" >&2
+    return 1
+  fi
+  local -a lines=()
+  mapfile -t lines < "$TASK_FILE" || return 1
   local line
-  while IFS= read -r line || [ -n "$line" ]; do
-    # Blank lines are not tasks.
-    [ -n "$line" ] || continue
-    TASKS+=("$line")
-  done < "$TASK_FILE"
+  for line in "${lines[@]}"; do
+    [[ -z "$line" ]] || TASKS+=("$line")
+  done
 }
 
-# Rename atomically so Waybar cannot read a partial list.
-write_tasks() {
-  local tmp
-  tmp="$(mktemp "${TASK_FILE}.XXXXXX")"
-  if [ "$#" -gt 0 ]; then
-    printf '%s\n' "$@" > "$tmp"
+# Publish the file receiving tasks first. If the second rename fails, restore
+# the first file. An interruption between renames can leave a duplicate.
+publish_move() {
+  local first="$1" staged_first="$2" second="$3" staged_second="$4"
+  if [[ -e "$first" || -L "$first" ]]; then
+    backup="$(mktemp "${first}.XXXXXX")" || return 1
+    cp -p -- "$first" "$backup" || return 1
   fi
-  mv "$tmp" "$TASK_FILE"
+  mv -fT -- "$staged_first" "$first" || return 1
+  if mv -fT -- "$staged_second" "$second"; then
+    return 0
+  fi
+  if [[ -n "$backup" ]]; then
+    if ! mv -fT -- "$backup" "$first"; then
+      printf 'atomic-note: rollback failed, original file saved at %s\n' "$backup" >&2
+      backup=""
+    fi
+  else
+    rm -f -- "$first"
+  fi
+  return 1
 }
 
 # Lock read-modify-write operations against concurrent menu and add actions.
 # Keep prompts outside the lock so an open menu cannot block rendering.
-update_tasks() {
+update_tasks() (
   local mutator="$1"
   shift
-  local status=0
+  local done_batch undo_batch=""
+  local -a completed=()
+  active_tmp="" done_tmp="" backup=""
+  trap 'rm -f -- "$active_tmp" "$done_tmp" "$backup"' EXIT
 
-  exec 8>>"$TASK_LOCK_FILE"
-  flock 8
-  read_tasks
-  if "$mutator" "$@"; then
-    if ! write_tasks "${TASKS[@]}"; then
-      status=1
+  exec 8>>"$TASK_LOCK_FILE" || exit 1
+  flock 8 || exit 1
+  read_tasks || exit 1
+  "$mutator" "$@" || exit 1
+
+  active_tmp="$(mktemp "${TASK_FILE}.XXXXXX")" || exit 1
+  if (( ${#TASKS[@]} > 0 )); then
+    printf '%s\n' "${TASKS[@]}" > "$active_tmp" || exit 1
+  fi
+
+  if [[ -n "$undo_batch" ]]; then
+    done_tmp="$(mktemp "${DONE_FILE}.XXXXXX")" || exit 1
+    awk -F '\t' -v b="$undo_batch" '$1 != b' "$DONE_FILE" > "$done_tmp" || exit 1
+    publish_move "$TASK_FILE" "$active_tmp" "$DONE_FILE" "$done_tmp" || exit 1
+  elif (( ${#completed[@]} > 0 )); then
+    # Two Done actions in the same second must remain separate Undo batches.
+    done_batch="$(date +%s)-$BASHPID" || exit 1
+    done_tmp="$(mktemp "${DONE_FILE}.XXXXXX")" || exit 1
+    if [[ -e "$DONE_FILE" || -L "$DONE_FILE" ]]; then
+      [[ -f "$DONE_FILE" ]] && cat -- "$DONE_FILE" > "$done_tmp" || exit 1
     fi
+    log_done "$done_batch" "${completed[@]}" >> "$done_tmp" || exit 1
+    publish_move "$DONE_FILE" "$done_tmp" "$TASK_FILE" "$active_tmp" || exit 1
   else
-    status=1
+    mv -fT -- "$active_tmp" "$TASK_FILE" || exit 1
   fi
-  exec 8>&-
 
-  if [ "$status" -eq 0 ]; then
-    refresh_waybar
-  fi
-  return "$status"
-}
+  exec 8>&-
+  refresh_waybar
+)
 
 # Address tasks by text because concurrent edits can shift menu indices.
 task_index_of() {
@@ -515,23 +494,33 @@ task_index_of() {
   return 1
 }
 
-# Indices of TASKS in display order: priority rank, then file order.
-sorted_task_indices() {
-  local i
+# Fill the caller's arrays. Each priority keeps the order in the task file.
+order_tasks() {
+  local i priority body
+  local -a critical=() high=() moderate=() low=()
   for i in "${!TASKS[@]}"; do
-    printf '%s\t%s\n' "$(priority_rank "$(task_priority "${TASKS[$i]}")")" "$i"
-  done | sort -s -t $'\t' -k1,1n | cut -f2
+    parse_task "${TASKS[$i]}"
+    priorities[i]="$priority"
+    bodies[i]="$body"
+    case "$priority" in
+      critical) critical+=("$i") ;;
+      high)     high+=("$i") ;;
+      moderate) moderate+=("$i") ;;
+      low)      low+=("$i") ;;
+    esac
+  done
+  order=("${critical[@]}" "${high[@]}" "${moderate[@]}" "${low[@]}")
 }
 
-# Completed lines go to the done log as "<batch epoch><TAB>line", so a whole
+# Completed lines go to the done log as "<batch id><TAB>line", so a whole
 # clear can be undone as one batch.
 log_done() {
   local batch="$1"
   shift
   local line
   for line in "$@"; do
-    printf '%s\t%s\n' "$batch" "$line"
-  done >> "$DONE_FILE"
+    printf '%s\t%s\n' "$batch" "$line" || return 1
+  done
 }
 
 # ── mutators (run under update_tasks) ────────────────────────────────────────
@@ -543,7 +532,7 @@ task_prepend() {
 task_drop() {
   local index
   index="$(task_index_of "$1")" || return 1
-  log_done "$(date +%s)" "$1"
+  completed=("$1")
   TASKS=("${TASKS[@]:0:index}" "${TASKS[@]:index+1}")
 }
 
@@ -560,23 +549,20 @@ task_replace() {
 }
 
 task_truncate() {
-  if [ "${#TASKS[@]}" -gt 0 ]; then
-    log_done "$(date +%s)" "${TASKS[@]}"
-  fi
+  completed=("${TASKS[@]}")
   TASKS=()
 }
 
 # Put the most recent done batch back at the top and drop it from the log.
 task_undo_last() {
-  local batch tmp
+  local records
   local -a restored=()
-  [ -s "$DONE_FILE" ] || return 1
-  batch="$(tail -n 1 "$DONE_FILE" | cut -f1)"
-  mapfile -t restored < <(awk -F '\t' -v b="$batch" '$1 == b { sub(/^[^\t]*\t/, ""); print }' "$DONE_FILE")
-  [ "${#restored[@]}" -gt 0 ] || return 1
-  tmp="$(mktemp "${DONE_FILE}.XXXXXX")"
-  awk -F '\t' -v b="$batch" '$1 != b' "$DONE_FILE" > "$tmp"
-  mv "$tmp" "$DONE_FILE"
+  [[ -f "$DONE_FILE" && -s "$DONE_FILE" ]] || return 1
+  undo_batch="$(tail -n 1 -- "$DONE_FILE" | cut -f1)" || return 1
+  [[ -n "$undo_batch" ]] || return 1
+  records="$(awk -F '\t' -v b="$undo_batch" '$1 == b { sub(/^[^\t]*\t/, ""); print }' "$DONE_FILE")" || return 1
+  [[ -n "$records" ]] || return 1
+  mapfile -t restored <<< "$records"
   TASKS=("${restored[@]}" "${TASKS[@]}")
 }
 
@@ -608,6 +594,7 @@ add_task() {
 }
 
 open_file_in_terminal() {
+  [[ -e "$TASK_FILE" ]] || touch -- "$TASK_FILE" || return 1
   local editor_cmd
   editor_cmd="$(resolve_editor)"
   # The editor command may contain arguments, so split it into an array.
@@ -626,6 +613,7 @@ open_file_in_terminal() {
 }
 
 list_tasks() {
+  [[ -e "$TASK_FILE" || -L "$TASK_FILE" ]] || return 0
   cat "$TASK_FILE"
 }
 
@@ -635,16 +623,17 @@ clear_tasks() {
 
 # The task shown on the bar: first in display order.
 top_task() {
-  read_tasks
-  [ "${#TASKS[@]}" -gt 0 ] || return 1
-  local first
-  first="$(sorted_task_indices | head -n 1)"
-  printf '%s\n' "${TASKS[$first]}"
+  read_tasks || return 1
+  [ "${#TASKS[@]}" -gt 0 ] || return 2
+  local -a order priorities bodies
+  order_tasks
+  printf '%s\n' "${TASKS[${order[0]}]}"
 }
 
 done_top_task() {
   local task
-  task="$(top_task)" || return 0
+  task="$(top_task)" || [[ "$?" -eq 2 ]] || return 1
+  [[ -n "$task" ]] || return 0
   update_tasks task_drop "$task"
 }
 
@@ -655,8 +644,10 @@ undo_last() {
 edit_task() {
   local current="$1"
   local current_body current_priority updated formatted
-  current_body="$(task_body "$current")"
-  current_priority="$(task_priority "$current")"
+  local priority body
+  parse_task "$current"
+  current_body="$body"
+  current_priority="$priority"
   updated="$(printf '%s' "$current_body" | prompt_rofi -dmenu -p "Edit")" || true
   [ -n "$updated" ] || return 0
   formatted="$(format_task "$updated" "$current_priority")" || return 0
@@ -689,7 +680,7 @@ confirm_clear() {
 # ── waybar ───────────────────────────────────────────────────────────────────
 
 render_waybar() {
-  read_tasks
+  read_tasks || return 1
 
   local count="${#TASKS[@]}"
   if [ "$count" -eq 0 ]; then
@@ -701,14 +692,13 @@ render_waybar() {
     return 0
   fi
 
-  local -a order
-  mapfile -t order < <(sorted_task_indices)
-  local top_task="${TASKS[${order[0]}]}"
+  local -a order priorities bodies
+  order_tasks
   local remaining=$((count - 1))
-  local top_priority display_text tooltip priority tooltip_body i
+  local top_priority="${priorities[${order[0]}]}" display_text tooltip priority tooltip_body i
 
-  top_priority="$(task_priority "$top_task")"
-  display_text="[$(priority_icon "$top_priority")] $(escape_markup "$(task_body "$top_task")")"
+  escape_markup display_text "${bodies[${order[0]}]}"
+  display_text="[${PRIORITY_ICON[$top_priority]}] $display_text"
   if [ "$remaining" -gt 0 ]; then
     display_text="$display_text   ($remaining)"
   fi
@@ -717,12 +707,13 @@ render_waybar() {
 <span alpha='30%'>──────────────────────────</span>
 <tt>"
   for i in "${order[@]}"; do
-    priority="$(task_priority "${TASKS[$i]}")"
-    tooltip_body="$(task_body "${TASKS[$i]}")"
+    priority="${priorities[$i]}"
+    tooltip_body="${bodies[$i]}"
     if [ "${#tooltip_body}" -gt 68 ]; then
       tooltip_body="${tooltip_body:0:67}…"
     fi
-    tooltip+="<span foreground='$(priority_bg "$priority")'>$(priority_icon "$priority")</span> $(escape_markup "$tooltip_body")"$'\n'
+    escape_markup tooltip_body "$tooltip_body"
+    tooltip+="<span foreground='${PRIORITY_BG[$priority]}'>${PRIORITY_ICON[$priority]}</span> $tooltip_body"$'\n'
   done
   tooltip="${tooltip%$'\n'}</tt>
 
@@ -751,19 +742,23 @@ rofi_menu() {
   local filter="" selected_task="" expanded=0 selected_row=0
 
   while true; do
-    read_tasks
+    read_tasks || return 1
 
-    local -a order=() options=() row_task=()
+    local -a order=() priorities=() bodies=() options=() row_task=()
     local total_count="${#TASKS[@]}"
-    local status_text menu_lines selection status i task hot=0
+    local status_text menu_lines selection status i task hot=0 priority label body font
     local restore_row=0 next_filter="" result="" new_task="" main_children=""
 
-    mapfile -t order < <(sorted_task_indices)
+    order_tasks
+    escape_markup font "$CHIP_ICON_FONT_DESC"
     for i in "${order[@]}"; do
-      task="${TASKS[$i]}"
-      options+=("$(task_label "$task")")
-      row_task+=("$task")
-      case "$(task_priority "$task")" in critical|high) hot=$((hot + 1)) ;; esac
+      priority="${priorities[$i]}"
+      escape_markup body "${bodies[$i]}"
+      printf -v label '<span bgcolor="%s" foreground="%s"><span font_desc="%s"> %s </span></span>  <span weight="600">%s</span>' \
+        "${PRIORITY_BG[$priority]}" "$ACTION_FG" "$font" "${PRIORITY_ICON[$priority]}" "$body"
+      options+=("$label")
+      row_task+=("${TASKS[$i]}")
+      case "$priority" in critical|high) hot=$((hot + 1)) ;; esac
     done
     if [ "$total_count" -eq 0 ]; then
       options+=("$(empty_task_label)")
@@ -820,8 +815,7 @@ rofi_menu() {
   mono-font: $(rasi_quote "$CHIP_ICON_FONT_DESC");
 }
 window {
-  /* Wide enough for the four toolbar buttons at 640x480, while the desktop
-     width stays close to the previous 54% sheet. */
+  /* Keep the desktop width close to the previous 54% sheet. */
   width: calc( ( ( 54% + 2em ) max 580px ) min 94% );
   children: [ mainbox ];
   padding: 16px;
@@ -844,6 +838,7 @@ statusbar {
 }
 
 textbox-status {
+  background-color: transparent;
   markup: true;
   content: $(rasi_quote "$status_text");
   text-color: ${INFO_FG};
@@ -851,6 +846,7 @@ textbox-status {
 }
 
 actionbar {
+  background-color: transparent;
   expand: false;
   orientation: horizontal;
   spacing: 5px;
@@ -1045,13 +1041,41 @@ element {
   spacing: 7px;
 }
 
+@media ( max-width: 800 ) {
+  actionbar, box-priority-actions {
+    orientation: vertical;
+  }
+  actionbar {
+    children: [ box-open-actions, box-list-actions ];
+  }
+  box-priority-actions {
+    children: [ box-high-priorities, box-low-priorities ];
+  }
+  box-open-actions, box-list-actions, box-high-priorities, box-low-priorities {
+    background-color: transparent;
+    orientation: horizontal;
+    expand: false;
+    spacing: 5px;
+  }
+  box-open-actions { children: [ button-add, button-open ]; }
+  box-list-actions { children: [ button-clear, button-actions ]; }
+  box-high-priorities { children: [ button-critical, button-high ]; }
+  box-low-priorities { children: [ button-moderate, button-low ]; }
+}
+
+@media ( max-height: 520 ) {
+  listview { lines: 2; }
+}
+
 EOF
     theme_palette_rules >>"$action_theme"
 
     status=0
+    # Keep global shortcuts available when the filter matches no rows.
+    # A custom entry has no task index and cannot dispatch a task action.
     result="$(
       printf '%s\n' "${options[@]}" \
-        | show_rofi -dmenu -i -no-custom -hover-select -markup-rows -format $'i\nf' -p "Atomic Tasks" \
+        | show_rofi -dmenu -i -hover-select -markup-rows -format $'i\nf' -p "Atomic Tasks" \
           -filter "$filter" \
           -selected-row "$restore_row" \
           -kb-custom-1 "Alt+a" \
