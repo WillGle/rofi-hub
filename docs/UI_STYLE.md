@@ -174,8 +174,9 @@ configured theme rather than a hardcoded palette.
 For each UI change, run the relevant existing checks and exercise the changed
 path in Rofi with a disposable home or fixture data. The [screenshot
 matrix](screenshots/ui/README.md) describes the Xvfb workflow. Use the desktop
-theme and scale when reproducing a reported visual issue. Current §18
-interaction captures and fixtures are listed in the same screenshot document.
+theme and scale when reproducing a reported visual issue. Record the Git
+revision, any local source changes used for the build, and the tested install
+channel, display size, DPI, and Rofi version with the interaction results.
 
 - For a shared component change, open the affected app through its normal launcher and compare the component with another app under the same palette, font, and scale. Check both against the written rules, including styles applied by launcher arguments. Use a disposable configuration without app-specific overrides for this comparison.
 - For a layout change, verify that all labels, shortcut hints, and button outlines fit the

@@ -13,6 +13,12 @@ Gentoo, openSUSE, Void, Slackware, ALT, or source asset for community recipes.
 
 `scripts/package-release.sh` builds a `dist/` directory:
 
+Building a release requires `readelf` from binutils. The script checks that
+each binary matches the selected architecture and rejects binaries that refer
+to `/nix/store` in their loader or library paths; build
+the `install.sh` bundle in a non-Nix environment. This check does not prove
+compatibility with every distribution or glibc version.
+
 ```text
 dist/
   index.json                          # convenience copy for one architecture
@@ -83,7 +89,7 @@ Use the offline minisign key:
 MINISIGN_SECRET_KEY=/secure/minisign.key scripts/sign-release.sh dist
 ```
 
-This signs `index.json`, every `*.tar.gz`, and `SHA256SUMS`. The installer
+This signs `install.sh`, `index.json`, every `*.tar.gz`, and `SHA256SUMS`. The installer
 verifies `index.json.minisig` and `<tarball>.minisig` by default. Unsigned
 artifacts are rejected unless `--allow-unsigned` is passed for a local test.
 
@@ -101,7 +107,9 @@ artifacts are rejected unless `--allow-unsigned` is passed for a local test.
 
 `--prefix` changes the binary prefix. State, data, and config stay in the XDG
 directories. `--no-service` installs files without installing or enabling a
-unit.
+unit. An update can refresh the same unit without enabling, starting, or
+restarting it. If the release omits the unit or you pass `--no-service`, the
+installer leaves the existing unit alone and tracks it for uninstall.
 
 ## Installer guarantees
 
@@ -150,8 +158,11 @@ scripts/test-bundle.sh dist          # install.sh end-to-end
 scripts/test-installer.sh            # install/update/failure injection
 scripts/test-nix.sh                  # per-app closures and modules
 scripts/test-install-matrix.sh       # Debian/Ubuntu/Arch/Fedora containers
-scripts/test-performance.sh          # app startup and theme-cache budget
+scripts/test-performance.sh          # startup times for all seven apps
 ```
+
+The index test checks metadata, payload contents, checksums, and signatures;
+it does not establish that binaries run on another distribution or architecture.
 
 Tag builds require all checks, build x86_64 and aarch64 artifacts, sign the
 index and tarballs, verify them, and only then publish the GitHub release.

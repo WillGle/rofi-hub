@@ -1,7 +1,8 @@
 # rofi-apps
 
-Independent Rofi apps. Each app has its own binary, version, and dependencies.
-The hub only installs and manages app packages.
+Independent, lightweight apps that open directly in Rofi. Install each app
+once and launch it directly. Each app uses its own runtime tools. The optional
+Hub Menu only launches apps.
 
 ## Apps
 
@@ -73,11 +74,18 @@ bash install.sh --app calendar
 
 `install.sh --list|--app|--all|--update|--uninstall`. State: `~/.local/state/rofi-apps/installed/<id>`.
 
+Run `bash install.sh --update calendar` to update one app from the latest
+signed release, or `bash install.sh --update` to update all installed apps.
+Downloads and signature checks happen when you run the installer. It checks
+for each app's existing prerequisites. Screen Time's optional user service
+records activity. Updates preserve its original install choice and leave its
+running state alone.
+
 ### Sway
 
 Use a Wayland Rofi build and keep `swaymsg` on PATH. Set
 `ROFI_KEYBINDS_SWAY_CONFIG` to force a config file. Screen Time uses `SWAYSOCK`
-and `swaymsg`+`jq`. See the Screen Time user guide for session target setup.
+and `swaymsg`+`jq`. See the [Sway session setup](crates/screen-time/docs/USER_GUIDE.md#sway-session).
 
 ## Use
 

@@ -11,8 +11,8 @@ every capture.
 
 The README shows the Gruvbox row. Every app also has `nord`, `solarized`, and
 `auto` captures in this directory. The four-mode matrix is the palette/layout
-baseline; the `*-current.png` files and the §18 interaction captures below are
-the current controls after the UI-01..08 fixes.
+baseline. The `*-current.png` files and the interaction captures record the
+controls as tested on their respective dates.
 
 | App | Gruvbox Dark | Nord | Solarized Light | Auto |
 |---|---|---|---|---|
@@ -64,10 +64,10 @@ Interaction states:
 - [Emoji picker 4×15](hub-emoji-4x15.png)
 - [Power menu 3×2](hub-power-3col.png)
 
-## §18 UI evidence (2026-11-27)
+## UI-01 through UI-08 interactions (2026-11-27)
 
-These captures use the current binaries and disposable fixtures. They record
-the interaction cases from [goal.md](../../../goal.md).
+These historical captures use the binaries and disposable fixtures from the
+November 27 interaction pass.
 
 | ID | Capture | Verified behavior |
 |---|---|---|
@@ -112,13 +112,9 @@ up the system copy before the temporary fixtures.
 
 ## UI-10 acceptance pass (2026-11-27)
 
-The evaluated build is the working tree packaged by `scripts/package-release.sh`
-into `/tmp/opencode/dist` and installed with `install.sh` into a disposable
-prefix. The launchers exercised were
-`/tmp/opencode/verify/home/.local/bin/{atomic-note,rofi-calendar,rofi-clipboard,rofi-hub-menu,rofi-keybinds,rofi-network,rofi-screen-time}`.
-The system launchers in `/run/current-system/sw/bin` still resolve to the
-older Nix-store build and were **not** used for these captures. Rofi 2.0.0 ran
-under Xvfb at the baseline
+The November 27 working tree was built with `scripts/package-release.sh` and
+installed with `install.sh` into a disposable prefix. The exact source revision
+for the captures was not recorded. Rofi 2.0.0 ran under Xvfb at
 1920×1080/96 DPI and the desktop logical size 2048×1280/144 DPI (the 3072×1920
 panel at scale 1.5). Both runs used the desktop green palette, FiraCode Nerd
 Font 10, and a disposable `HOME`/XDG tree with no app override or theme lock.
@@ -127,13 +123,13 @@ and `nmcli` from `fixtures/`; Screen Time used temporary SQLite databases.
 
 | App | Baseline 1920×1080 | Desktop 2048×1280 | Secondary evidence |
 |---|---|---|---|
-| Atomic Tasks | [Auto](redesign/ui10-baseline-atomic.png) | [Auto](redesign/ui10-desktop-atomic.png) | [Filtered](redesign/ui10-atomic-filtered.png), [Actions by Enter](redesign/ui10-atomic-actions-enter.png), [Actions by click](redesign/ui10-atomic-actions-click.png), [640×480 filtered](redesign/ui10-atomic-640-filtered.png), [640×480 Actions](redesign/ui10-atomic-640-actions-click.png), [Nord](redesign/ui10-atomic-nord.png) |
+| Atomic Tasks | [Auto](redesign/ui10-baseline-atomic.png) | [Auto](redesign/ui10-desktop-atomic.png) | [Filtered](redesign/ui10-atomic-filtered.png), [Actions by Enter](redesign/ui10-atomic-actions-enter.png), [640×480 filtered](redesign/ui10-atomic-640-filtered.png), [640×480 Actions by click](redesign/ui10-atomic-640-actions-click.png), [640×480 Actions by Enter](redesign/ui10-atomic-640-actions-enter.png), [Nord](redesign/ui10-atomic-nord.png) |
 | Screen Time | [Auto](redesign/ui10-baseline-screen-time.png) | [Auto](redesign/ui10-desktop-screen-time.png) | [Peak](redesign/ui10-screen-time-peak.png), [Empty](redesign/ui10-screen-time-empty.png), [Detail](redesign/ui10-screen-time-detail.png), [Detail after Nord](redesign/ui10-screen-time-nord.png) |
 | Keybinds | [Auto](redesign/ui10-baseline-keybinds.png) | [Auto](redesign/ui10-desktop-keybinds.png) | [Description filter](redesign/ui10-keybinds-description.png), [Shortcut filter](redesign/ui10-keybinds-shortcut.png), [Nord](redesign/ui10-keybinds-nord.png) |
 | Hub Menu | [Auto](redesign/ui10-baseline-hub.png) | [Auto](redesign/ui10-desktop-hub.png) | [One result](redesign/ui10-hub-one.png), [Zero results](redesign/ui10-hub-zero.png), [Nord](redesign/ui10-hub-nord.png), [Auto restored](redesign/ui10-hub-auto.png) |
 | Clipboard | [Auto](redesign/ui10-baseline-clipboard.png) | [Auto](redesign/ui10-desktop-clipboard.png) | [Initial first entry](redesign/ui10-clipboard-initial.png), [live 3 matches](redesign/ui10-clipboard-matches.png), [live 0 matches](redesign/ui10-clipboard-zero.png), [3 matches at 144 DPI](redesign/ui10-clipboard-matches-desktop.png), [0 matches at 144 DPI](redesign/ui10-clipboard-zero-desktop.png), [Nord](redesign/ui10-clipboard-nord.png) |
-| Network | [Auto](redesign/ui10-baseline-network.png) | [Auto](redesign/ui10-desktop-network.png) | [Details by click](redesign/ui10-network-details.png), [Closed by Alt+i](redesign/ui10-network-details-closed.png), [Details after Nord](redesign/ui10-network-nord.png) |
-| Calendar | [Auto](redesign/ui10-baseline-calendar.png) | [Auto](redesign/ui10-desktop-calendar.png) | [Four weeks](redesign/ui10-calendar-4weeks.png), [Six weeks](redesign/ui10-calendar-6weeks.png), [Button clicks 96 DPI](redesign/ui10-calendar-buttons-desk.png), [button clicks 144 DPI](redesign/ui10-calendar-buttons-desktop.png), [coordinate log](redesign/ui10-calendar-buttons.txt), [Typed date](redesign/ui10-calendar-typed.png), [partial date after Ctrl+2](redesign/ui10-calendar-partial.png), [applied date after Ctrl+3](redesign/ui10-calendar-applied-ctrl3.png), [Nord](redesign/ui10-calendar-nord.png) |
+| Network | [Auto](redesign/ui10-baseline-network.png) | [Auto](redesign/ui10-desktop-network.png) | [Details by click](redesign/ui10-network-details.png), [Details after Nord](redesign/ui10-network-nord.png) |
+| Calendar | [Auto](redesign/ui10-baseline-calendar.png) | [Auto](redesign/ui10-desktop-calendar.png) | [Four weeks](redesign/ui10-calendar-4weeks.png), [Six weeks](redesign/ui10-calendar-6weeks.png), [Button click sheet](redesign/ui10-calendar-buttons-desk.png), [Prev](redesign/ui10-calendar-prev-click.png), [Next](redesign/ui10-calendar-next-click.png), [Today](redesign/ui10-calendar-today-click.png), [coordinate log](redesign/ui10-calendar-buttons.txt), [Typed date](redesign/ui10-calendar-typed.png), [partial date after Ctrl+2](redesign/ui10-calendar-partial.png), [applied date after Ctrl+3](redesign/ui10-calendar-applied-ctrl3.png), [Nord](redesign/ui10-calendar-nord.png) |
 
 Ctrl+2 (Solarized) and Ctrl+3 (Gruvbox) were exercised in the same process at
 both scales. Every app kept its typed input or filter, selection, and any
@@ -192,10 +188,9 @@ Checks from this pass:
   `(366,349)` relative to the window in every month. Clicking those exact
   coordinates changed Feb 2027→Jan 2027→Feb 2027→Feb 2027, Nov 2026→Oct
   2026→Nov 2026→Nov 2026, and Aug 2026→Jul 2026→Aug 2026→Aug 2026
-  ([96 DPI](redesign/ui10-calendar-buttons-desk.png),
-  [144 DPI](redesign/ui10-calendar-buttons-desktop.png), each sheet ordered
+  ([capture sheet](redesign/ui10-calendar-buttons-desk.png), ordered
   before/Prev/Next/Today, and the
-  [coordinates](redesign/ui10-calendar-buttons.txt)). The month grid, date
+  [coordinate log for both scales](redesign/ui10-calendar-buttons.txt)). The month grid, date
   field, and theme hint fit. Typed `15/03/2027` selected the date, Right/Left
   moved to April/March, and Ctrl+t returned to today. A partial `15/03` field
   and the applied March 15 focus survived Ctrl+2 and Ctrl+3; the date-note
@@ -243,29 +238,60 @@ and physical HiDPI output. All captures use Xvfb, the rebuilt temporary
 package, and fixture backends. No app-specific override or theme lock was
 present for the baseline comparison.
 
+## Calendar and Atomic Tasks follow-up (2026-12-01)
+
+Verified source was `1b84123` for Calendar and that revision with the Atomic
+Tasks fixes applied (launcher blob `4680b22c09b541cf78b86acb1cb807b30548ce51`).
+Both native Nix and `install.sh` launchers ran in Rofi 2.0.0 under Xvfb, with
+disposable fixtures, a Gruvbox base, and DejaVu Sans Mono 10 for the base font.
+
+- **Calendar, 1920×1080 at 96 DPI and 2048×1280 at 144 DPI.** Left and
+  Right and the Prev, Today, and Next buttons switched to the expected month.
+  The button labels and outlines fit. The window stayed 406×395.
+- **Atomic Tasks, both desktop sizes and 640×480 at 96 DPI.** Enter and
+  clicking Actions opened the same controls. At 640×480 the toolbar and
+  priorities each used two rows, all labels and outlines fit, and the
+  expanded window stayed 580×404 across the Solarized switch. The filter
+  and selected task stayed visible.
+- **Atomic Tasks storage through `install.sh`.** `Alt+d` removed the
+  selected task and left the other task in place. With zero matching rows,
+  Enter left storage intact and `Alt+z` restored the removed task. The Nix
+  popup check exercised layout, filtering, the Actions control, and theme
+  switching.
+
+Native Wayland rendering and live compositor input were outside this pass.
+
 ## Regenerating
 
-The captures use the real app binaries through Rofi dmenu, not mockups. The
-generation environment needs an X11-capable Rofi, `Xvfb`, and ImageMagick:
+For an interactive check, use an X11-capable Rofi, `xvfb-run`, `xdotool`, and
+ImageMagick. Build the apps from the revision under test and use a disposable
+home and XDG tree. The example installs through `install.sh`.
 
 ```bash
-cargo build --release --locked --workspace
+ui_work=$(mktemp -d)
+mkdir -p "$ui_work"/{home,config,data,state,run}
+chmod 700 "$ui_work/run"
+DIST="$ui_work/dist" scripts/package-release.sh
+scripts/test-bundle.sh "$ui_work/dist"
+env -i PATH="$PATH" HOME="$ui_work/home" XDG_CONFIG_HOME="$ui_work/config" \
+  XDG_DATA_HOME="$ui_work/data" XDG_STATE_HOME="$ui_work/state" \
+  bash install.sh --index "$ui_work/dist/index.json" --allow-unsigned \
+  --app calendar --app atomic-note --no-service
 
-# Install the app payloads into a throwaway prefix.
-DIST=$(mktemp -d)
-DIST="$DIST" scripts/package-release.sh
-scripts/test-bundle.sh "$DIST"   # verifies install.sh before capture
-HOME=/tmp/ui-home PREFIX=/tmp/ui-stage \
-  bash install.sh --index "$DIST/index.json" --allow-unsigned --all
-
-Xvfb :99 -screen 0 1280x800x24 &
-env -u WAYLAND_DISPLAY -u HYPRLAND_INSTANCE_SIGNATURE -u XDG_SESSION_TYPE \
-  DISPLAY=:99 HOME=/tmp/ui-home XDG_CONFIG_HOME=/tmp/ui-config \
-  XDG_DATA_HOME=/tmp/ui-data XDG_RUNTIME_DIR=/tmp/ui-run \
-  PATH="/tmp/ui-stage/bin:$PATH" \
-  rofi-calendar &
-DISPLAY=:99 import -window root docs/screenshots/ui/calendar-gruvbox.png
+env -i HOME="$ui_work/home" PATH="$ui_work/home/.local/bin:$PATH" \
+  XDG_CONFIG_HOME="$ui_work/config" XDG_DATA_HOME="$ui_work/data" \
+  XDG_DATA_DIRS="$ui_work/data" XDG_STATE_HOME="$ui_work/state" \
+  XDG_RUNTIME_DIR="$ui_work/run" ROFI_CALENDAR_TODAY=2027-02-15 \
+  xvfb-run -a -s '-screen 0 1920x1080x24 -dpi 96' bash
 ```
+
+Inside that shell, run `rofi-calendar &` or `atomic-note &`, use `xdotool` to
+send keys and mouse events, and capture with `import -window root` to a path
+under the temporary directory. Seed Atomic Tasks with a few sample lines in
+`"$HOME/.atomic_tasks"`. For the layout-only Nix check, use the launchers from
+`nix build --no-link --print-out-paths .#rofi-calendar .#atomic-note` in the
+same display setup. Repeat at `2048x1280x24 -dpi 144` and `640x480x24 -dpi 96`.
+Exit the nested shell and remove the temporary directory when done.
 
 Use the app binary directly (`rofi-calendar`, `rofi-clipboard`,
 `rofi-keybinds`, `rofi-network`, `atomic-note`, `rofi-screen-time`) or the optional menu
@@ -278,8 +304,8 @@ The redesign captures use `xdotool` for the date-entry, Manage, and details
 states, and set a full `ROFI_THEME` (from
 `cargo run -p rofi-dmenu --example dump-theme -- <app> <mode>`) plus
 `~/.config/theme/static.env` for the Nord/Solarized markup palette. Auto uses
-the built-in Gruvbox fallback. `scripts/test-performance.sh` measures the same
-binaries with the fake runtime tools.
+the built-in Gruvbox fallback. See [app startup](../../README.md#app-startup)
+for the timing check and results.
 
 The committed `fixtures/` directory contains the fake `cliphist`, `wl-copy`,
 and `nmcli` scripts plus a small `hyprland.conf` for deterministic captures.

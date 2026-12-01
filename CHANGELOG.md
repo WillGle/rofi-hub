@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Preserve active and completed Atomic Tasks when storage cannot be read,
+  written, or published. Check that Done removes the selected task and that
+  failed mutations preserve both files.
+- Exercise Screen Time's Sway and Hyprland capture paths with disposable
+  sockets. Document Sway session setup for both installation channels.
+- Require every startup benchmark launch to reach Rofi and return the
+  expected cancellation status. Cover all seven apps and surface failures
+  in the installer and distro checks.
 - Audit Atomic Tasks (ported app): harden its Bash storage helpers against
   word splitting and glob expansion by quoting task arrays, ignore blank lines in
   task storage, and make empty storage a safe empty list.
