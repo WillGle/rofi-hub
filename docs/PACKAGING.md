@@ -166,3 +166,11 @@ it does not establish that binaries run on another distribution or architecture.
 
 Tag builds require all checks, build x86_64 and aarch64 artifacts, sign the
 index and tarballs, verify them, and only then publish the GitHub release.
+
+## Development roadmap
+
+Development and verification target **x86_64 only**. The project supports two
+delivery channels: Nix native and `install.sh`. There is no ARM/aarch64
+development, native build, or release verification in the roadmap; aarch64
+artifacts may still be produced by CI, but they are not part of the verified
+development scope.

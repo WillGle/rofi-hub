@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Development roadmap targets x86_64 only, via Nix native and `install.sh`.
+  ARM/aarch64 development, native builds, and release verification are out of
+  scope; aarch64 artifacts may still be produced by CI but are not part of the
+  verified development scope.
+
 - Preserve active and completed Atomic Tasks when storage cannot be read,
   written, or published. Check that Done removes the selected task and that
   failed mutations preserve both files.
