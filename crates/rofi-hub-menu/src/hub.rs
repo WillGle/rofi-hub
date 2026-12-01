@@ -5,7 +5,8 @@ use std::process::{Command, Stdio};
 use anyhow::{Context, Result, bail};
 use rofi_dmenu::manifest::ManifestSet;
 use rofi_dmenu::{
-    Category, DmenuOptions, Item, MenuInput, Mode, Outcome, ProviderManifest, Rofi, Theme, ui,
+    Category, DmenuOptions, Item, MenuInput, Mode, Outcome, ProviderManifest, Rofi, Theme,
+    escape_markup, ui,
 };
 use rofi_dmenu::{notify, paths, which};
 use serde_json::json;
@@ -219,6 +220,8 @@ fn open(
     loop {
         let items = hub_items(providers, &choice.theme);
         let mut options = DmenuOptions::new(config.prompt());
+        // Rofi drops custom keys with -no-custom when the filter has no matches.
+        options.allow_custom = true;
         if !no_theme {
             options.theme = choice.path.clone();
         }
@@ -291,7 +294,13 @@ fn open(
                 // filter and the selected provider while reopening.
                 retain_input(&items, &current_input, &mut selected_id, &mut filter);
             }
-            Outcome::Selected(id) => {
+            Outcome::Selected(_)
+                if current_input.row.is_none() && !current_input.text.is_empty() =>
+            {
+                retain_input(&items, &current_input, &mut selected_id, &mut filter);
+            }
+            Outcome::Selected(row) => {
+                let id = row.split('\t').next().unwrap_or(&row);
                 let provider = providers
                     .iter()
                     .find(|provider| provider.id == id)
@@ -317,7 +326,7 @@ fn open(
     }
 }
 
-/// Keep the provider id instead of the visible row index. The next launch
+/// Keep the provider row key instead of the visible row index. The next launch
 /// resolves that id against the rebuilt list, so separating headers, counts,
 /// or categories cannot move the cursor to another provider.
 fn retain_input(
@@ -385,8 +394,9 @@ fn provider_item(provider: &ProviderManifest, theme: &Theme) -> Item {
         .as_deref()
         .map(Category::from_label)
         .unwrap_or(Category::Other);
+    let search = provider.name.replace(['\0', '\n', '\r', '\x1f'], " ");
     let mut item = Item::new(
-        &provider.id,
+        format!("{}\t{}", provider.id, escape_markup(&search)),
         ui::row_with_leading(
             "\u{25cf}",
             category.color(theme),
@@ -716,7 +726,7 @@ mod tests {
     #[test]
     fn rows_escape_markup_and_show_categories() {
         let item = provider_item(&manifest(vec!["/bin/sh"], None), &Theme::builtin());
-        assert_eq!(item.id, "screen-time");
+        assert_eq!(item.id, "screen-time\tScreen &amp; Time");
         assert!(item.display.contains("Screen &amp; Time"));
         assert!(item.display.contains("Daily &lt;totals&gt;"));
         assert!(item.display.contains("Productivity"));

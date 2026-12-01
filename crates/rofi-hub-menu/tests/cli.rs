@@ -4,6 +4,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
@@ -16,10 +17,16 @@ struct TestEnv {
     data: PathBuf,
     runtime: PathBuf,
     providers: PathBuf,
+    _fixture_lock: MutexGuard<'static, ()>,
 }
 
 impl TestEnv {
     fn new() -> Self {
+        // A concurrent fork can briefly inherit a writable fixture descriptor
+        // and make executing that script fail with ETXTBSY.
+        static FIXTURES: Mutex<()> = Mutex::new(());
+        let fixture_lock = FIXTURES.lock().unwrap_or_else(PoisonError::into_inner);
+
         let root = TempDir::new().unwrap();
         let home = root.path().join("home");
         let config = root.path().join("config");
@@ -50,6 +57,7 @@ impl TestEnv {
             data,
             runtime,
             providers,
+            _fixture_lock: fixture_lock,
         }
     }
 
@@ -72,6 +80,7 @@ impl TestEnv {
             .env("HOME", &self.home)
             .env("XDG_CONFIG_HOME", &self.config)
             .env("XDG_DATA_HOME", &self.data)
+            .env("XDG_DATA_DIRS", &self.data)
             .env("XDG_RUNTIME_DIR", &self.runtime)
             .env_remove("ROFI_HUB_THEME")
             .env_remove("ROFI_HUB_THEME_FILE")
