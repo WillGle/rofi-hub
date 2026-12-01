@@ -8,7 +8,9 @@ use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
 
 use anyhow::{Context, Result, bail};
-use rofi_dmenu::{DmenuOptions, Item, MenuInput, Outcome, Rofi, Theme, app, ui, which};
+use rofi_dmenu::{
+    DmenuOptions, Item, MenuInput, Outcome, Rofi, Theme, app, escape_markup, ui, which,
+};
 
 const TITLE_WIDTH: usize = 72;
 
@@ -408,14 +410,15 @@ fn render_items(entries: &[Entry], theme: &Theme) -> Vec<Item> {
     let mut items = Vec::with_capacity(entries.len());
     for (index, entry) in entries.iter().enumerate() {
         // Dmenu matches the row text. Keep the original preview searchable
-        // even when its formatted display has been shortened.
+        // even when its formatted display has been shortened. Rofi
+        // parses the searchable text as markup in markup-rows mode.
         let preview = entry
             .raw
             .split_once('\t')
             .map_or(entry.raw.as_str(), |(_, preview)| preview);
         let preview = preview.replace(['\0', '\n', '\x1f'], " ");
         items.push(Item::new(
-            format!("{index}:{preview}"),
+            format!("{index}:{}", escape_markup(&preview)),
             ui::entry_row(
                 index + 1,
                 entry.kind.icon(),
