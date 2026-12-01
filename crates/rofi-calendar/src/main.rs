@@ -119,7 +119,7 @@ fn run() -> Result<()> {
             "-kb-custom-3".to_owned(),
             "Control+t".to_owned(),
         ];
-        options.theme_str.push(calendar_theme(&palette));
+        options.theme_str = vec![calendar_theme(&palette)];
 
         input.restore(&mut options, 0);
         app::bind_theme_shortcuts(&mut options, 3);
