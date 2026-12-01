@@ -26,9 +26,8 @@ assert_mode() {
     if [[ "$expected" = "$actual" ]]; then pass "$label"; else fail "$label (expected $expected, got $actual)"; fi
 }
 
-if [[ ! -x "$BIN_DIR/rofi-calendar" ]]; then
-    (cd "$ROOT" && cargo build --workspace) >/dev/null
-    BIN_DIR="$ROOT/target/debug"
+if [[ -z "${ROFI_APPS_BIN_DIR:-}" && ( ! -x "$BIN_DIR/rofi-calendar" || ! -x "$BIN_DIR/rofi-hub-menu" ) ]]; then
+    (cd "$ROOT" && cargo build --locked --workspace) >/dev/null
 fi
 
 E="$WORK/env"
@@ -46,7 +45,7 @@ chmod 755 "$E/bin/rofi"
 export ROFI_LOG="$E/rofi.args"
 
 app_env() {
-    env HOME="$E/home" \
+    env -i HOME="$E/home" \
         XDG_STATE_HOME="$E/state" \
         XDG_CONFIG_HOME="$E/config" \
         XDG_DATA_HOME="$E/data" \
@@ -60,8 +59,8 @@ app_env() {
 
 run_calendar() {
     rm -f "$E/rofi.args"
-    app_env "$BIN_DIR/rofi-calendar" >/dev/null 2>&1 || true
-    if [[ ! -f "$E/rofi.args" ]]; then
+    if ! app_env timeout 10 "$@" "$BIN_DIR/rofi-calendar" >/dev/null 2>&1 ||
+        [[ ! -f "$E/rofi.args" ]]; then
         fail "calendar did not invoke rofi"
     fi
     return 0
@@ -82,7 +81,7 @@ assert_contains "$E/config/rofi/calendar.rasi" "$E/rofi.args" "THM-01 app overri
 rm -f "$E/config/rofi/calendar.rasi"
 
 # THM-02: ROFI_THEME is a full global override.
-app_env env ROFI_THEME="$WORK/global.rasi" "$BIN_DIR/rofi-calendar" >/dev/null 2>&1 || true
+run_calendar env ROFI_THEME="$WORK/global.rasi"
 assert_contains "$WORK/global.rasi" "$E/rofi.args" "THM-02 ROFI_THEME wins over base"
 
 # THM-03: base theme + app layout.
@@ -125,7 +124,7 @@ fi
 # THM-04: packaged fallback when the user has no base theme.
 rm -f "$E/config/rofi/theme.rasi"
 printf '* { background-color: #404040; }\n' >"$E/packaged/rofi/calendar.rasi"
-app_env env XDG_DATA_DIRS="$E/packaged" "$BIN_DIR/rofi-calendar" >/dev/null 2>&1 || true
+run_calendar env XDG_DATA_DIRS="$E/packaged"
 assert_contains "$E/packaged/rofi/calendar.rasi" "$E/rofi.args" "THM-04 packaged fallback wins without user theme"
 
 # THM-05: the optional menu theme is independent.
@@ -137,7 +136,9 @@ description = "Theme isolation"
 category = "Utilities"
 exec = ["/bin/true"]
 EOF
-app_env "$ROOT/target/debug/rofi-hub-menu" theme set nord >/dev/null 2>&1 || true
+if ! app_env "$BIN_DIR/rofi-hub-menu" theme set nord >/dev/null 2>&1; then
+    fail "THM-05 menu theme is set before checking app isolation"
+fi
 run_calendar
 if [[ "$(theme_arg)" = "$E/run/rofi/theme-calendar.rasi" ]] && ! grep -q "rofi-hub-menu" "$E/rofi.args"; then
     pass "THM-05 menu theme does not affect apps"

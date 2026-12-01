@@ -17,9 +17,8 @@ assert_contains() {
     if grep -qF -- "$1" "$2" 2>/dev/null; then pass "$3"; else fail "$3 (missing '$1')"; fi
 }
 
-if [[ ! -x "$BIN_DIR/rofi-calendar" || ! -x "$BIN_DIR/rofi-hub-menu" ]]; then
-    (cd "$ROOT" && cargo build --workspace) >/dev/null
-    BIN_DIR="$ROOT/target/debug"
+if [[ -z "${ROFI_APPS_BIN_DIR:-}" && ( ! -x "$BIN_DIR/rofi-calendar" || ! -x "$BIN_DIR/rofi-hub-menu" ) ]]; then
+    (cd "$ROOT" && cargo build --locked --workspace) >/dev/null
 fi
 
 ENV_N=0
@@ -78,10 +77,10 @@ EOF
 }
 
 app_env() {
-    env HOME="$E/home" \
+    env -i HOME="$E/home" \
         XDG_STATE_HOME="$E/state" \
         XDG_CONFIG_HOME="$E/config" \
-        XDG_DATA_HOME="$E/data" \
+        XDG_DATA_HOME="$E/data" XDG_DATA_DIRS="$E/data" \
         XDG_RUNTIME_DIR="$E/run" \
         PATH="$E/bin:${PATH}" \
         ROFI_LOG="${ROFI_LOG:-}" \
@@ -108,10 +107,13 @@ for app in rofi-calendar rofi-clipboard rofi-keybinds rofi-network; do
 done
 
 new_env
-app_env timeout 10 env ROFI_STATUS=1 "$BIN_DIR/rofi-calendar" >/dev/null 2>&1 || true
-pass "APP-05 cancel is handled"
-app_env timeout 10 env ROFI_STATUS=10 "$BIN_DIR/rofi-calendar" >/dev/null 2>&1 || true
-pass "APP-05 custom key is handled"
+assert_success "APP-05 cancel is handled" \
+    app_env timeout 10 env ROFI_STATUS=1 "$BIN_DIR/rofi-calendar"
+assert_success "APP-05 Rofi sent cancel" test -f "$E/rofi-status-used"
+new_env
+assert_success "APP-05 custom key is handled" \
+    app_env timeout 10 env ROFI_STATUS=10 "$BIN_DIR/rofi-calendar"
+assert_success "APP-05 Rofi sent a custom key" test -f "$E/rofi-status-used"
 
 # ---------------------------------------------------------------------------
 # APP-03/04: missing runtime tools fail clearly, never panic
@@ -197,14 +199,14 @@ description = "Environment probe"
 category = "Utilities"
 exec = ["$WORK/provider-probe.sh", "one argument"]
 EOF
-export PROBE_LOG="$WORK/probe.log"
-if app_env "$BIN_DIR/rofi-hub-menu" probe >/dev/null 2>&1; then
+PROBE_LOG="$WORK/probe.log"
+if app_env env PROBE_LOG="$PROBE_LOG" "$BIN_DIR/rofi-hub-menu" probe >/dev/null 2>&1; then
     pass "MENU-02 menu launches a provider"
 else
     fail "MENU-02 menu launches a provider"
 fi
 for _ in $(seq 1 50); do
-    [[ -s "$PROBE_LOG" ]] && break
+    grep -qF "arg=one argument" "$PROBE_LOG" 2>/dev/null && break
     sleep 0.02
 done
 if grep -qE '^ROFI_HUB_' "$PROBE_LOG" 2>/dev/null; then

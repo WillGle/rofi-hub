@@ -109,7 +109,7 @@ EOF
 }
 
 in_env() {
-    env HOME="$E/home" \
+    env -i HOME="$E/home" \
         XDG_STATE_HOME="$E/state" \
         XDG_CONFIG_HOME="$E/config" \
         XDG_DATA_HOME="$E/data" XDG_DATA_DIRS="$E/data" \
@@ -328,23 +328,34 @@ assert_no_file "$E/config/systemd/user/screen-time.service" "INS-03 --no-service
 assert_no_file "$E/systemctl.log" "INS-03 --no-service does not call systemctl"
 assert_file "$E/home/.local/bin/screen-time" "screen-time binary installed"
 assert_file "$E/home/.local/bin/rofi-screen-time" "screen-time wrapper installed"
+assert_success "INS-03 update screen-time without adding a service" install_app --update screen-time
+assert_no_file "$E/config/systemd/user/screen-time.service" "INS-03 update preserves --no-service"
+assert_no_file "$E/systemctl.log" "INS-03 update does not call systemctl"
 
 new_env
 assert_success "install screen-time with service" install_app --app screen-time
 assert_file "$E/config/systemd/user/screen-time.service" "INS-14 unit comes from app package"
 assert_contains "enable --now screen-time.service" "$E/systemctl.log" "INS-14 unit enabled"
+: >"$E/systemctl.log"
+assert_success "INS-14 update screen-time with its service" install_app --update screen-time
+assert_eq "--user daemon-reload" "$(cat "$E/systemctl.log")" "INS-14 update reloads the unit without starting it"
+: >"$E/systemctl.log"
+assert_success "INS-14 update with --no-service leaves the unit alone" install_app --update screen-time --no-service
+assert_eq "" "$(cat "$E/systemctl.log")" "INS-14 --no-service update does not call systemctl"
+assert_success "INS-14 uninstall after a --no-service update" install_app --uninstall screen-time
+assert_no_file "$E/config/systemd/user/screen-time.service" "INS-14 existing unit remains tracked"
 
 # ---------------------------------------------------------------------------
 # INS-02: --all installs every non-optional app and skips the menu
 # ---------------------------------------------------------------------------
 new_env
 assert_success "INS-02 install all" install_app --all
-for bin in rofi-calendar rofi-clipboard rofi-keybinds rofi-network screen-time; do
+for bin in rofi-calendar rofi-clipboard rofi-keybinds rofi-network atomic-note screen-time rofi-screen-time; do
     assert_file "$E/home/.local/bin/$bin" "INS-02 $bin installed"
 done
 assert_no_file "$E/home/.local/bin/rofi-hub-menu" "INS-02 optional menu skipped"
 assert_no_file "$E/home/.local/bin/rofi-hub" "INS-02 no hub binary"
-for provider in calendar clipboard keybinds network screen-time; do
+for provider in calendar clipboard keybinds network atomic-note screen-time; do
     assert_file "$E/data/rofi-apps/providers/$provider.toml" "INS-02 provider $provider"
 done
 
@@ -377,9 +388,14 @@ description = "shell metachar test"
 exec = ["$WORK/shell-probe.sh", "; touch $WORK/pwned"]
 EOF
 rm -f "$WORK/pwned"
-env HOME="$WORK/home" XDG_CONFIG_HOME="$WORK/config" XDG_DATA_HOME="$PROVIDER_ROOT" \
-    PATH="$E/bin:$WORK/tools" "$ROOT/target/release/rofi-hub-menu" probe >/dev/null 2>&1 || true
-sleep 0.2
+assert_success "SEC-03 fixture provider launches" \
+    env HOME="$WORK/home" XDG_CONFIG_HOME="$WORK/config" XDG_DATA_HOME="$PROVIDER_ROOT" \
+        XDG_DATA_DIRS="$PROVIDER_ROOT" PATH="$E/bin:$WORK/tools" "$ROOT/target/release/rofi-hub-menu" probe
+for _ in {1..20}; do
+    [[ -f "$TRANSCRIPT" ]] && break
+    sleep 0.05
+done
+assert_contains "ran" "$TRANSCRIPT" "SEC-03 fixture provider ran"
 assert_no_file "$WORK/pwned" "SEC-03 exec is argv, not shell interpolation"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"

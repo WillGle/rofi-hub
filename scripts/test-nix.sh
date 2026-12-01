@@ -15,6 +15,10 @@ pass() { PASS=$((PASS + 1)); printf 'ok   %s\n' "$1"; }
 fail() { FAIL=$((FAIL + 1)); printf 'FAIL %s\n' "$1" >&2; }
 
 if ! command -v nix >/dev/null 2>&1; then
+    if [[ "${CI:-}" = true ]]; then
+        printf 'test-nix: nix is required in CI\n' >&2
+        exit 1
+    fi
     printf 'test-nix: nix is not installed; skipping\n' >&2
     exit 0
 fi
@@ -23,27 +27,36 @@ cd "$ROOT"
 SYSTEM="$(nix eval --raw --impure --expr builtins.currentSystem)"
 APPS=(rofi-calendar rofi-clipboard rofi-keybinds rofi-network atomic-note screen-time rofi-hub-menu)
 
+contains_other_app() {
+    local expected="$1" report="$2" app pattern="" separator=""
+    for app in "${APPS[@]}" rofi-hub rofi-hub-all-in-one rofi-hub-apps rofi-hub-installer; do
+        if [[ "$app" != "$expected" ]]; then
+            pattern+="$separator$app"
+            separator="|"
+        fi
+    done
+    grep -qE -- "-($pattern)-[0-9]" "$report"
+}
+
 for app in "${APPS[@]}"; do
-    out="$(nix build --no-link --print-out-paths ".#$app" 2>/dev/null)" || out=""
+    out="$(nix build --no-link --print-out-paths ".#$app" 2>"$WORK/nix.log")" || out=""
     if [[ -n "$out" ]]; then
         pass "NIX-01 nix build .#$app"
     else
         fail "NIX-01 nix build .#$app"
+        cat "$WORK/nix.log" >&2
         continue
     fi
-    closure="$(nix path-info -rSh "$out" 2>/dev/null | awk '{print $1}')"
-    if [[ "$app" != "rofi-hub-menu" ]] && grep -qE -- '-rofi-hub(-menu)?-[0-9]' <<<"$closure"; then
-        fail "NIX-01 $app closure contains hub/menu"
-    else
-        pass "NIX-01 $app closure excludes hub/menu"
+    if ! nix path-info -r "$out" >"$WORK/closure"; then
+        fail "NIX-01 could not read $app closure"
+        continue
     fi
-    if grep -qE -- '-rofi-calendar-|-rofi-clipboard-|-rofi-keybinds-|-rofi-network-|-atomic-note-|-screen-time-' <<<"$closure" |
-        grep -v "$app-" | grep -q .; then
+    if contains_other_app "$app" "$WORK/closure"; then
         fail "NIX-01 $app closure contains another app"
     else
         pass "NIX-01 $app closure excludes other apps"
     fi
-    if ! grep -qE -- '-rofi-[0-9]' <<<"$closure"; then
+    if ! grep -qE -- '-rofi-[0-9]' "$WORK/closure"; then
         fail "NIX-01 $app closure is missing rofi"
     else
         pass "NIX-01 $app closure carries rofi"
@@ -51,17 +64,16 @@ for app in "${APPS[@]}"; do
 done
 
 # Per-app module: only that app package is installed.
-nix build --no-link ".#checks.${SYSTEM}.module-calendar-eval" >/dev/null 2>&1 || true
 calendar_eval="$(nix build --no-link --print-out-paths ".#checks.${SYSTEM}.module-calendar-eval" 2>/dev/null || true)"
 if [[ -n "$calendar_eval" ]] && grep -q -- '-rofi-calendar-' "$calendar_eval"; then
     pass "NIX-02 calendar module installs the calendar package"
 else
     fail "NIX-02 calendar module installs the calendar package"
 fi
-if [[ -n "$calendar_eval" ]] && grep -qE -- '-rofi-clipboard-|-rofi-keybinds-|-rofi-network-|-atomic-note-|-screen-time-|-rofi-hub' "$calendar_eval"; then
-    fail "NIX-02 calendar module pulls another app"
-else
+if [[ -s "$calendar_eval" ]] && ! contains_other_app rofi-calendar "$calendar_eval"; then
     pass "NIX-02 calendar module pulls no other app"
+else
+    fail "NIX-02 calendar module report is missing or pulls another app"
 fi
 
 screen_eval="$(nix build --no-link --print-out-paths ".#checks.${SYSTEM}.module-screen-time-eval" 2>/dev/null || true)"
@@ -75,10 +87,10 @@ if [[ -n "$screen_eval" ]] && grep -q 'screen-time daemon' "$screen_eval"; then
 else
     fail "NIX-04 screen-time module owns the service"
 fi
-if [[ -n "$screen_eval" ]] && grep -qE -- '-rofi-calendar-|-rofi-clipboard-|-rofi-keybinds-|-rofi-network-|-rofi-hub' "$screen_eval"; then
-    fail "NIX-04 screen-time module pulls another app"
-else
+if [[ -s "$screen_eval" ]] && ! contains_other_app screen-time "$screen_eval"; then
     pass "NIX-04 screen-time module pulls no other app"
+else
+    fail "NIX-04 screen-time module report is missing or pulls another app"
 fi
 
 menu_eval="$(nix build --no-link --print-out-paths ".#checks.${SYSTEM}.module-menu-eval" 2>/dev/null || true)"
@@ -87,10 +99,10 @@ if [[ -n "$menu_eval" ]] && grep -q -- '-rofi-hub-menu-' "$menu_eval"; then
 else
     fail "NIX-05 menu module is optional and installs only the menu"
 fi
-if [[ -n "$menu_eval" ]] && grep -qE -- '-rofi-calendar-|-screen-time-|-rofi-clipboard-' "$menu_eval"; then
-    fail "NIX-05 menu module pulls apps"
-else
+if [[ -s "$menu_eval" ]] && ! contains_other_app rofi-hub-menu "$menu_eval"; then
     pass "NIX-05 menu module pulls no apps"
+else
+    fail "NIX-05 menu module report is missing or pulls apps"
 fi
 
 # App modules must not reintroduce a global runtime package list.
@@ -128,10 +140,11 @@ if [[ "$(uname -m)" = "x86_64" ]]; then
 fi
 
 # Full flake check (builds checks, including per-app tests).
-if nix flake check >/dev/null 2>&1; then
+if nix flake check >"$WORK/nix.log" 2>&1; then
     pass "NIX-06 nix flake check"
 else
     fail "NIX-06 nix flake check"
+    cat "$WORK/nix.log" >&2
 fi
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"

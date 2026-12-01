@@ -27,6 +27,10 @@ for candidate in docker podman; do
     fi
 done
 if [[ -z "$DOCKER" ]]; then
+    if [[ "${CI:-}" = true ]]; then
+        printf 'test-install-matrix: a working container runtime is required in CI\n' >&2
+        exit 1
+    fi
     printf 'test-install-matrix: no container runtime; skipping\n' >&2
     exit 0
 fi
@@ -89,7 +93,11 @@ for image in "${IMAGES[@]}"; do
                 "$DOCKER" pull "$mirror" >/dev/null 2>&1; then
                 run_image="$mirror"
             else
-                printf 'test-install-matrix: cannot pull %s; skipping\n' "$image" >&2
+                if [[ "${CI:-}" = true ]]; then
+                    fail "cannot pull $image"
+                else
+                    printf 'test-install-matrix: cannot pull %s; skipping\n' "$image" >&2
+                fi
                 continue
             fi
         fi
@@ -125,7 +133,7 @@ printf "container-ok\n"
     fi
 done
 
-if ((PASS == 0)); then
+if ((PASS == 0 && FAIL == 0)); then
     printf 'test-install-matrix: no local images available; skipping\n' >&2
     exit 0
 fi

@@ -19,8 +19,11 @@ assert_no_file() { if [[ ! -e "$1" ]]; then pass "$2"; else fail "$2 (unexpected
 
 command -v minisign >/dev/null 2>&1 || { printf 'minisign is required\n' >&2; exit 1; }
 
-DIST="${1:-$WORK/dist}"
-if [[ -z "${1:-}" ]]; then
+DIST="$WORK/dist"
+if [[ -n "${1:-}" ]]; then
+    mkdir -p "$DIST"
+    cp -aL -- "$1/." "$DIST/"
+else
     DIST="$DIST" "$ROOT/scripts/package-release.sh" >/dev/null
 fi
 [[ -f "$DIST/index.json" ]] || { printf 'test-bundle: missing %s/index.json\n' "$DIST" >&2; exit 1; }
@@ -76,10 +79,10 @@ EOF
 chmod 755 "$E/bin/rofi" "$E/bin/cliphist" "$E/bin/wl-copy" "$E/bin/nmcli" "$E/bin/systemctl"
 
 run_env() {
-    env HOME="$E/home" \
+    env -i HOME="$E/home" \
         XDG_STATE_HOME="$E/state" \
         XDG_CONFIG_HOME="$E/config" \
-        XDG_DATA_HOME="$E/data" \
+        XDG_DATA_HOME="$E/data" XDG_DATA_DIRS="$E/data" \
         XDG_RUNTIME_DIR="$E/run" \
         PATH="$E/bin:$PATH" \
         ROFI_LOG="${ROFI_LOG:-}" \

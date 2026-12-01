@@ -19,9 +19,11 @@ assert() {
     if ((condition)); then pass "$label"; else fail "$label"; fi
 }
 
-DIST="${1:-}"
-if [[ -z "$DIST" ]]; then
-    DIST="$WORK/dist"
+DIST="$WORK/dist"
+if [[ -n "${1:-}" ]]; then
+    mkdir -p "$DIST"
+    cp -aL -- "$1/." "$DIST/"
+else
     DIST="$DIST" "$ROOT/scripts/package-release.sh" >/dev/null
 fi
 [[ -f "$DIST/index.json" ]] || { printf 'test-release-index: missing %s/index.json\n' "$DIST" >&2; exit 1; }
@@ -118,9 +120,11 @@ pass "index schema, versions, checksums, and payloads"
 
 # Signed index/tarball verification and tamper rejection.
 minisign -G -W -p "$WORK/pub" -s "$WORK/sec" >/dev/null 2>&1
-for file in "$DIST"/index.json "$DIST"/*.tar.gz; do
-    minisign -Sm "$file" -s "$WORK/sec" -x "$file.minisig" >/dev/null
-done
+mkdir -p "$WORK/signing/scripts"
+cp "$ROOT/scripts/sign-release.sh" "$WORK/signing/scripts/"
+cp "$WORK/pub" "$WORK/signing/minisign.pub"
+MINISIGN_SECRET_KEY="$WORK/sec" "$WORK/signing/scripts/sign-release.sh" "$DIST"
+pass "release signer verifies installer, index, payloads, and checksums with the pinned key"
 if minisign -Vm "$DIST/index.json" -p "$WORK/pub" -x "$DIST/index.json.minisig" >/dev/null 2>&1; then
     pass "signed index verifies"
 else

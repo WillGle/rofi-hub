@@ -71,10 +71,10 @@ export ROFI_LOG="$E/rofi.args"
 export ROFI_ENV_LOG="$E/rofi.env"
 
 run_env() {
-    env HOME="$H" \
+    env -i HOME="$H" \
         XDG_STATE_HOME="$H/.local/state" \
         XDG_CONFIG_HOME="$H/.config" \
-        XDG_DATA_HOME="$H/.local/share" \
+        XDG_DATA_HOME="$H/.local/share" XDG_DATA_DIRS="$H/.local/share" \
         XDG_RUNTIME_DIR="$E/run" \
         PATH="$E/bin:$PATH" \
         ROFI_LOG="$ROFI_LOG" \
@@ -107,7 +107,9 @@ assert_contains '"calendar"' "$WORK/menu.json" "MIG-03 new provider is read"
 # The migrated app runs with the user base theme, not the old hub theme.
 mkdir -p "$H/.config/rofi"
 printf '* { background-color: #abcdef; }\n' >"$H/.config/rofi/theme.rasi"
-run_env "$E/home/.local/bin/rofi-calendar" >/dev/null 2>&1 || true
+if ! run_env "$E/home/.local/bin/rofi-calendar" >/dev/null 2>&1; then
+    fail "MIG-01 calendar launches with the user base theme"
+fi
 assert_contains "$E/run/rofi/theme-calendar.rasi" "$E/rofi.args" "MIG-01 app uses the user base theme"
 if [[ -s "$E/rofi.env" ]]; then
     fail "MIG-02 migrated app does not read hub variables"
@@ -118,7 +120,10 @@ fi
 # MIG-02: remove the old hub and its provider dir; the app still runs.
 rm -f "$OLD_HUB"
 rm -rf "$H/.local/share/rofi-hub"
-run_env "$E/home/.local/bin/rofi-calendar" >/dev/null 2>&1 || true
+rm -f -- "$E/rofi.args"
+if ! run_env "$E/home/.local/bin/rofi-calendar" >/dev/null 2>&1; then
+    fail "MIG-02 calendar launches after removing the old hub"
+fi
 assert_file "$E/rofi.args" "MIG-02 calendar runs after removing the old hub"
 assert_no_file "$H/.local/bin/rofi-hub" "MIG-02 old hub removed"
 assert_file "$H/.config/rofi-hub/theme" "MIG-02 old user config is left for the user"
