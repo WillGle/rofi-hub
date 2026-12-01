@@ -44,6 +44,31 @@ cargo build --release --locked \
     --package screen-time \
     --package rofi-hub-menu
 
+command -v readelf >/dev/null 2>&1 || {
+    printf 'package-release: readelf is required to inspect release binaries\n' >&2
+    exit 1
+}
+for bin in rofi-calendar rofi-clipboard rofi-keybinds rofi-network screen-time rofi-hub-menu; do
+    elf_info="$(LC_ALL=C readelf -h -l -d "$ROOT/target/release/$bin")" || {
+        printf 'package-release: cannot inspect %s\n' "$bin" >&2
+        exit 1
+    }
+    machine="$(printf '%s\n' "$elf_info" | sed -n 's/^[[:space:]]*Machine:[[:space:]]*//p')"
+    case "$ARCH:$machine" in
+        'x86_64:Advanced Micro Devices X86-64' | 'aarch64:AArch64') ;;
+        *)
+            printf 'package-release: %s has architecture %s, expected %s\n' "$bin" "${machine:-unknown}" "$ARCH" >&2
+            exit 1
+            ;;
+    esac
+    case "$elf_info" in
+        *"/nix/store/"*)
+            printf 'package-release: %s depends on /nix/store; build release bundles outside Nix\n' "$bin" >&2
+            exit 1
+            ;;
+    esac
+done
+
 rm -rf -- "$DIST"
 mkdir -p "$DIST"
 

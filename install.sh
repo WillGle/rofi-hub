@@ -2,9 +2,8 @@
 # rofi-apps installer.
 #
 # Installs independent, signed app tarballs listed in a release index. The
-# installer only copies, verifies, records, and removes files. It never
-# installs runtime dependencies, never changes PATH, never writes themes, and
-# never launches an app.
+# installer verifies and manages package files and app-owned service units.
+# It never installs prerequisites, changes PATH, or runs in the background.
 set -Eeuo pipefail
 
 REPO="WillGle/rofi-hub"
@@ -67,7 +66,7 @@ Commands:
 Options:
   --index PATH|URL        release index (default: latest GitHub release)
   --prefix PATH           binary prefix (default: ~/.local)
-  --no-service            install files without enabling an app service
+  --no-service            leave app service units untouched
   --allow-unsigned        skip signature checks (local testing only)
   --pubkey PATH           minisign public key for signature verification
   --dry-run               print actions without changing files
@@ -706,14 +705,22 @@ install_app() {
     local extract="${PREFLIGHT_DIR[$id]:-}"
     [[ -n "$extract" ]] || die "$id: internal error: missing preflight"
     local metadata="$extract/app.toml"
-    local version bin provider service unit_rel unit="" unit_name="" unit_source
-    local provider_path="" source target
+    local version bin provider unit_rel packaged_unit="" unit unit_name="" unit_source
+    local provider_path="" source target state unit_changed=0
 
     version="$(toml_value "$metadata" version)"
     bin="$(toml_value "$metadata" bin)"
     provider="$(toml_value "$metadata" provider)"
-    service="$(toml_bool "$metadata" service)"
     unit_rel="$(toml_value "$metadata" service_unit)"
+    state="$(state_path "$id")"
+    if [[ "$(toml_bool "$metadata" service)" = true && -n "$unit_rel" && -f "$extract/$unit_rel" ]]; then
+        packaged_unit="$(basename -- "$unit_rel")"
+    fi
+    if [[ "$MODE" = update ]]; then
+        unit_name="$(state_value "$state" service_unit)"
+    elif ((!NO_SERVICE)); then
+        unit_name="$packaged_unit"
+    fi
 
     CURRENT_APP="$id"
     BACKUP_DIR="$WORK/backup-$id"
@@ -743,15 +750,20 @@ install_app() {
         done < <(find "$extract/share" -type f -print0)
     fi
 
-    if [[ "$service" = "true" && "$NO_SERVICE" = 0 && -n "$unit_rel" && -f "$extract/$unit_rel" ]]; then
-        unit="$SYSTEMD_USER_DIR/$(basename -- "$unit_rel")"
-        unit_name="$(basename -- "$unit_rel")"
-        unit_source="$extract/$unit_rel"
-        if [[ "$PREFIX/bin" != "$HOME/.local/bin" ]]; then
-            unit_source="$WORK/unit-$id.service"
-            sed "s|%h/.local/bin|$PREFIX/bin|g" "$extract/$unit_rel" >"$unit_source"
+    if [[ -n "$unit_name" ]]; then
+        unit="$SYSTEMD_USER_DIR/$unit_name"
+        if [[ "$unit_name" == "$packaged_unit" ]] && ((!NO_SERVICE)); then
+            unit_source="$extract/$unit_rel"
+            if [[ "$PREFIX/bin" != "$HOME/.local/bin" ]]; then
+                unit_source="$WORK/unit-$id.service"
+                sed "s|%h/.local/bin|$PREFIX/bin|g" "$extract/$unit_rel" >"$unit_source"
+            fi
+            install_one_file "$unit_source" "$unit" 644
+            unit_changed=1
+        elif state_files "$state" | grep -Fx -- "$unit" >/dev/null; then
+            # Keep tracking the unit when this update leaves it untouched.
+            NEW_FILES+=("$unit")
         fi
-        install_one_file "$unit_source" "$unit" 644
     fi
 
     if ((DRY_RUN)); then
@@ -765,8 +777,13 @@ install_app() {
     fi
     write_state "$id" "$version" "$BIN_DIR/$bin" "$provider_path" "$unit_name"
     rm -f -- "$INSTALLED_DIR/.in-progress-$id"
-    if [[ -n "$unit_name" ]]; then
-        enable_service "$unit_name"
+    if ((unit_changed)); then
+        if [[ "$MODE" = install ]]; then
+            enable_service "$unit_name"
+        elif command -v systemctl >/dev/null 2>&1; then
+            systemctl --user daemon-reload >/dev/null 2>&1 ||
+                warn "could not reload $unit_name; run: systemctl --user daemon-reload"
+        fi
     fi
 
     CURRENT_APP=""

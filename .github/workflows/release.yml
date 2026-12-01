@@ -32,7 +32,7 @@ jobs:
       - name: Format
         run: cargo fmt --check --all
       - name: Clippy
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - name: Clippy session-count feature
         run: cargo clippy --locked --package screen-time --all-targets --features session-count -- -D warnings
       - name: Dependency guard
@@ -45,7 +45,7 @@ jobs:
             scripts/package-release.sh scripts/sign-release.sh \
             scripts/test-apps.sh scripts/test-bundle.sh scripts/test-installer.sh \
             scripts/test-install-matrix.sh scripts/test-migration.sh \
-            scripts/test-nix.sh scripts/test-release-index.sh scripts/test-theme.sh \
+            scripts/test-nix.sh scripts/test-performance.sh scripts/test-release-index.sh scripts/test-theme.sh \
             crates/screen-time/scripts/*.sh \
             crates/screen-time/share/rofi-screen-time crates/atomic-note/share/atomic-note \
             crates/atomic-note/tests/menu.sh
@@ -92,7 +92,7 @@ jobs:
         run: scripts/test-release-index.sh
       - name: App runtime and menu integration
         run: |
-          cargo build --workspace
+          cargo build --locked --workspace
           scripts/test-apps.sh
           scripts/test-theme.sh
           bash crates/atomic-note/tests/menu.sh
@@ -100,7 +100,7 @@ jobs:
         run: scripts/test-migration.sh
       - name: Startup performance budget
         run: |
-          cargo build --release --workspace
+          cargo build --release --locked --workspace
           scripts/test-performance.sh
 
   bundle:
@@ -127,9 +127,7 @@ jobs:
           DIST: dist
         run: scripts/package-release.sh
       - name: Bundle check through install.sh
-        run: |
-          cp -a dist dist-check
-          scripts/test-bundle.sh dist-check
+        run: scripts/test-bundle.sh dist
       - name: Upload release artifacts
         uses: actions/upload-artifact@v5
         with:
@@ -149,10 +147,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: install.sh matrix (Debian/Ubuntu/Arch/Fedora)
-        run: |
-          if [ -z "${ROFI_APPS_SKIP_MATRIX:-}" ]; then
-            scripts/test-install-matrix.sh
-          fi
+        run: scripts/test-install-matrix.sh
 
   nix:
     runs-on: ubuntu-latest
@@ -237,6 +232,7 @@ jobs:
           set -euo pipefail
           [ -n "$MINISIGN_SECRET_KEY" ] || { echo "MINISIGN_SECRET_KEY is not configured" >&2; exit 1; }
           key="$RUNNER_TEMP/minisign.key"
+          trap 'rm -f -- "$key"' EXIT
           printf '%s\n' "$MINISIGN_SECRET_KEY" > "$key"
           chmod 600 "$key"
           MINISIGN_SECRET_KEY="$key" scripts/sign-release.sh assets
@@ -245,6 +241,7 @@ jobs:
           set -euo pipefail
           minisign -Vm assets/install.sh -p minisign.pub
           minisign -Vm assets/index.json -p minisign.pub
+          minisign -Vm assets/SHA256SUMS -p minisign.pub
           for archive in assets/*.tar.gz; do
             minisign -Vm "$archive" -p minisign.pub
           done

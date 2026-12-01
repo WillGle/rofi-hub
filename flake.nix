@@ -502,6 +502,9 @@
               }
             ];
           };
+          # These reports check evaluated paths, so building them does not
+          # require building every package in the default system profile.
+          writeModuleReport = name: text: pkgs.writeText name (builtins.unsafeDiscardStringContext text);
         in
         {
           default = packages.rofi-hub-menu;
@@ -514,10 +517,10 @@
             rofi-hub-menu
             rofi-hub-installer
             ;
-          module-eval = pkgs.writeText "rofi-apps-module-eval" (
+          module-eval = writeModuleReport "rofi-apps-module-eval" (
             builtins.concatStringsSep "\n" (map (package: package.outPath) nixos.environment.systemPackages)
           );
-          module-calendar-eval = pkgs.writeText "rofi-apps-calendar-eval" (
+          module-calendar-eval = writeModuleReport "rofi-apps-calendar-eval" (
             builtins.concatStringsSep "\n" (
               map (package: package.outPath) calendarOnly.environment.systemPackages
             )
@@ -530,17 +533,17 @@
             pkgs.writeText "rofi-apps-paths-eval" (
               builtins.concatStringsSep "\n" calendarOnly.environment.pathsToLink
             );
-          module-screen-time-eval = pkgs.writeText "rofi-apps-screen-time-eval" (
+          module-screen-time-eval = writeModuleReport "rofi-apps-screen-time-eval" (
             builtins.concatStringsSep "\n" (
               map (package: package.outPath) screenTimeOnly.environment.systemPackages
             )
             + "\n"
             + screenTimeOnly.systemd.user.services.screen-time.serviceConfig.ExecStart
           );
-          module-menu-eval = pkgs.writeText "rofi-apps-menu-eval" (
+          module-menu-eval = writeModuleReport "rofi-apps-menu-eval" (
             builtins.concatStringsSep "\n" (map (package: package.outPath) menuOnly.environment.systemPackages)
           );
-          compat-module-eval = pkgs.writeText "rofi-apps-compat-eval" (
+          compat-module-eval = writeModuleReport "rofi-apps-compat-eval" (
             builtins.concatStringsSep "\n" (
               map (package: package.outPath) compat.config.environment.systemPackages
             )
